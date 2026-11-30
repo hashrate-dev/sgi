@@ -399,26 +399,48 @@ svg text{font-family:var(--f-mono);fill:#7d8ca2}
 .fng .big{font:800 44px var(--f-display)}
 footer{border-top:1px solid var(--line);padding-top:14px}
 @media (max-width:640px){.card{padding:15px;border-radius:15px}.light .act{font-size:25px}.nav button{padding:8px 12px}}
-.desk-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
-.desk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
-@media (max-width:1200px){.desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:640px){.desk-grid{grid-template-columns:1fr}}
-.desk-card{border:1px solid var(--line);border-radius:14px;padding:12px 12px 10px;background:rgba(0,0,0,.22);min-width:0;border-top:3px solid var(--line2)}
-.desk-card.up{border-top-color:var(--up)} .desk-card.warn{border-top-color:var(--warn)} .desk-card.down{border-top-color:var(--down)}
-.desk-card .hz{font:700 11px var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
-.desk-card .when{font-size:11.5px;color:var(--dim);margin-top:2px}
-.desk-card .act{font:800 22px/1.15 var(--f-display);margin:8px 0 2px}
-.desk-card .desk-sub{font:600 13px var(--f-mono);color:var(--accent);margin-top:2px}
-.desk-card ul{margin:8px 0 0;padding-left:16px;display:grid;gap:4px}
-.desk-card li{font-size:12.5px;line-height:1.35;color:var(--muted)}
-.desk-card .lv{margin-top:8px;font:12px/1.45 var(--f-mono);color:var(--fg)}
-.desk-t{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:14px}
-.desk-t th{text-align:right;font-weight:500;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:6px 8px;border-bottom:1px solid var(--line2)}
+.desk-top{margin-bottom:14px}
+.desk-top h2{margin-bottom:6px}
+#desk-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+#desk-meta span{font:600 11px var(--f-mono);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:rgba(0,0,0,.22)}
+.desk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:stretch}
+@media (max-width:1280px){.desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){.desk-grid{grid-template-columns:1fr}#desk-meta{text-align:left}}
+.desk-card{display:flex;flex-direction:column;min-width:0;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--line);border-top:3px solid var(--line2);overflow:hidden}
+.desk-card.up{border-top-color:var(--up)} .desk-card.warn{border-top-color:var(--warn)} .desk-card.down{border-top-color:var(--down)} .desk-card.muted{border-top-color:var(--line2)}
+.desk-card .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.desk-card .hz{font:700 11px var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.desk-card .when{font-size:11.5px;color:var(--dim);margin-top:3px}
+.desk-card .sc{font:700 16px/1 var(--f-mono);padding:7px 8px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid var(--line);flex:none}
+.desk-card .meter{position:relative;height:4px;border-radius:99px;margin:12px 0 0;background:linear-gradient(90deg,rgba(240,96,93,.85),rgba(230,192,74,.8) 50%,rgba(43,196,138,.9))}
+.desk-card .meter i{position:absolute;top:50%;width:9px;height:9px;border-radius:50%;background:#fff;transform:translate(-50%,-50%);box-shadow:0 0 0 3px rgba(8,12,18,.75)}
+.desk-card .act{font:800 17px/1.15 var(--f-display);letter-spacing:-.02em;margin:12px 0 0;text-wrap:balance}
+.desk-card button.sym{display:inline-block;margin-top:2px;background:none;border:0;padding:0;color:var(--fg);font:800 28px/1 var(--f-display);letter-spacing:.03em;cursor:pointer}
+.desk-card button.sym:hover{color:var(--accent)}
+.desk-card .near{margin-top:6px;font-size:12.5px;color:var(--muted);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.desk-card .near button.sym{font:700 14px/1 var(--f-display);margin:0;color:var(--accent)}
+.desk-card ul{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:6px}
+.desk-card li{font-size:12.5px;line-height:1.35;color:var(--muted);padding-left:9px;border-left:2px solid var(--line2);overflow-wrap:anywhere}
+.desk-card .avoid{margin-top:10px;font:600 11.5px var(--f-mono);color:var(--down)}
+.desk-card .lv{margin-top:auto;padding-top:10px;display:grid;gap:5px;border-top:1px solid var(--line)}
+.desk-card .lv div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:8px;align-items:baseline;font-size:12px}
+.desk-card .lv span{color:var(--dim);letter-spacing:.04em;text-transform:uppercase;font:600 10px var(--f-display)}
+.desk-card .lv b{font-weight:600;font-family:var(--f-mono);text-align:right;font-size:12px}
+.desk-card .lv div.full{grid-template-columns:minmax(0,1fr)}
+.desk-card .lv div.full b{text-align:left;font-family:var(--f-body);font-weight:500;color:var(--muted);line-height:1.4}
+.desk-rank-h{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin:18px 0 8px;font:700 11px var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.desk-rank-h span{font:500 12px var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim)}
+.desk-t{width:100%;border-collapse:collapse;font-size:12.5px}
+.desk-t th{text-align:right;font-weight:600;color:var(--muted);font:600 10px var(--f-display);letter-spacing:.08em;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line2)}
 .desk-t th:first-child,.desk-t td:first-child{text-align:left}
-.desk-t td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-mono)}
+.desk-t td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-mono)}
+.desk-t tbody tr:hover td{background:rgba(255,255,255,.03)}
 .desk-t button{background:none;border:0;color:var(--fg);font:700 13px var(--f-display);cursor:pointer;padding:0}
 .desk-t button:hover{color:var(--accent)}
-.desk-t tr.best td{background:rgba(43,196,138,.06)}
+.desk-t tr.best td{background:rgba(43,196,138,.07)}
+.desk-t .bar{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
+.desk-t .pip{position:relative;display:inline-block;width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.08);vertical-align:middle}
+.desk-t .pip i{position:absolute;top:0;height:5px;border-radius:99px}
 </style>
 </head>
 <body>
@@ -464,12 +486,13 @@ footer{border-top:1px solid var(--line);padding-top:14px}
   <section class="card c12" id="sec-desk">
     <div class="desk-top">
       <div>
-        <h2>Mesa de operación</h2>
-        <p class="hint" style="margin:6px 0 0;max-width:78ch">Aviso de qué mirar para scalping, el día, corto, mediano y largo plazo. Sale de los mismos indicadores de esta mesa: EMA, RSI, MACD, Bollinger, ATR, funding y Fear &amp; Greed. Si el dato cambia, cambia el aviso. No es una orden y no asegura el resultado.</p>
+        <h2>Mesa de operación <span class="tag">no es una orden</span></h2>
+        <p class="hint" style="margin:0;max-width:92ch">Scalping, día, corto, mediano y largo, con EMA, RSI, MACD, Bollinger, ATR, funding y Fear &amp; Greed. Si el dato cambia, cambia el aviso.</p>
       </div>
-      <div class="sub" id="desk-meta">Leyendo velas…</div>
+      <div id="desk-meta"><span>Leyendo velas…</span></div>
     </div>
     <div class="desk-grid" id="desk-board"></div>
+    <div class="desk-rank-h">Ranking <span>−100 a +100 · el clic deja la moneda en Análisis</span></div>
     <div style="overflow-x:auto"><table class="desk-t" id="desk-rank"></table></div>
     <p class="hint" style="margin:10px 0 0">NVIDIA, Tesla, Nasdaq, S&amp;P y el dólar no entran en este ranking: esta mesa no les calcula EMA, RSI ni MACD. Esas lecturas siguen en Acciones y macro. El clic en una moneda la deja elegida para Análisis.</p>
   </section>
@@ -2494,23 +2517,20 @@ function deskEval(c, hz){
 function deskPick(rows){
   return rows.slice().sort((a,b)=> b.score-a.score || (S.vol[b.c]||0)-(S.vol[a.c]||0))[0]||null;
 }
-function deskLevels(r){
+function deskLevelRows(r){
+  const row=(k,v,full)=>`<div class="${full?"full":""}"><span>${k}</span><b>${full?v:esc(v)}</b></div>`;
+  const out=[row("Precio","$"+fmtP(r.p))];
   if(r.tone==="up"){
-    const bits=[`Precio $${fmtP(r.p)}`];
-    if(r.stop) bits.push(`Invalidación $${fmtP(r.stop)} (${fmtPct((r.stop/r.p-1)*100,1)})`);
-    if(r.ext) bits.push(`${esc(r.extName)} $${fmtP(r.ext)} (${fmtPct((r.ext/r.p-1)*100,1)})`);
-    else bits.push("Sin objetivo de precio: se mantiene mientras el nivel de invalidación siga en pie");
-    return bits.join("<br>");
-  }
-  if(r.tone==="warn"){
-    const bits=[`Precio $${fmtP(r.p)}`];
-    if(r.entry) bits.push(`Zona de entrada $${fmtP(r.entry)}`);
-    else bits.push("El precio ya está debajo de las medias: la compra es en tramos desde acá, no de una sola vez");
-    if(r.stop) bits.push(`Se anula bajo $${fmtP(r.stop)}`);
-    else if(r.ext) bits.push(`${esc(r.extName)} $${fmtP(r.ext)}`);
-    return bits.join("<br>");
-  }
-  return `Precio $${fmtP(r.p)}<br>${esc(r.kill)}`;
+    if(r.stop) out.push(row("Invalidación","$"+fmtP(r.stop)+"  "+fmtPct((r.stop/r.p-1)*100,1)));
+    if(r.ext) out.push(row("Extensión","$"+fmtP(r.ext)+"  "+fmtPct((r.ext/r.p-1)*100,1)));
+    else out.push(row("Plan","Se mantiene mientras la invalidación siga en pie.",true));
+  }else if(r.tone==="warn"){
+    if(r.entry) out.push(row("Entrada","$"+fmtP(r.entry)));
+    else out.push(row("Cómo","En tramos, desde este precio.",true));
+    if(r.stop) out.push(row("Se anula","$"+fmtP(r.stop)));
+    else if(r.ext) out.push(row("Techo","$"+fmtP(r.ext)));
+  }else out.push(row("Para cambiar",esc(r.kill),true));
+  return out.join("");
 }
 function renderDesk(){
   const board=$("desk-board"), rank=$("desk-rank"), meta=$("desk-meta");
@@ -2523,21 +2543,32 @@ function renderDesk(){
     const best=deskPick(rows); if(!best) return "";
     const worst=rows.slice().sort((a,b)=>a.score-b.score)[0];
     const buy=best.tone==="up"||best.tone==="warn";
-    const title=buy?`${best.act} ${best.c}`:best.act;
-    const sub=buy?`Score ${best.score>0?"+":""}${best.score} · ${h.when}`:(best.tone==="down"?`Ninguna tiene sesgo de compra. La menos débil es ${best.c} (${best.score}).`:`Sin ventaja clara. La más cercana es ${best.c} (${best.score>0?"+":""}${best.score}).`);
-    const avoid=worst && worst.c!==best.c && worst.score<=-15?`<li>Evitá ${esc(worst.c)} en este plazo (score ${worst.score}).</li>`:"";
+    const toneCls=best.tone==="up"?"up":best.tone==="down"?"down":best.tone==="warn"?"warn":"muted";
+    const sc=`${best.score>0?"+":""}${best.score}`;
+    const head=buy
+      ? `<button type="button" class="sym" data-coin="${best.c}" title="Dejar ${best.c} en Análisis">${best.c}</button>`
+      : `<div class="near">${best.tone==="down"?"La menos débil":"La más cercana"} <button type="button" class="sym" data-coin="${best.c}">${best.c}</button> <b class="${toneCls}">${sc}</b></div>`;
+    const avoid=worst && worst.c!==best.c && worst.score<=-15?`<div class="avoid">Evitá ${esc(worst.c)} · ${worst.score}</div>`:"";
+    const pin=Math.max(0,Math.min(100,(best.score+100)/2));
     return `<article class="desk-card ${best.tone}">
-      <div class="hz">${esc(h.name)}</div>
-      <div class="when">${esc(h.when)}</div>
-      <div class="act ${best.tone==="up"?"up":best.tone==="down"?"down":best.tone==="warn"?"warn":""}">${esc(title)}</div>
-      <div class="desk-sub">${esc(sub)}</div>
-      <ul>${best.why.map(t=>`<li>${esc(t)}</li>`).join("")}${avoid}</ul>
-      <div class="lv">${deskLevels(best)}</div>
+      <div class="hd"><div><div class="hz">${esc(h.name)}</div><div class="when">${esc(h.when)}</div></div><div class="sc ${toneCls}">${sc}</div></div>
+      <div class="meter" aria-hidden="true"><i style="left:${pin}%"></i></div>
+      <div class="act ${toneCls}">${esc(best.act)}</div>
+      ${head}
+      <ul>${best.why.map(t=>`<li>${esc(t)}</li>`).join("")}</ul>
+      ${avoid}
+      <div class="lv">${deskLevelRows(best)}</div>
     </article>`;
   }).join("");
   const mean=c=>{ const xs=DESK_HZ.map(h=>grid[h.id][c]).filter(Boolean); return xs.length?xs.reduce((s,x)=>s+x.score,0)/xs.length:-999; };
   const order=ready.slice().sort((a,b)=>mean(b)-mean(a));
-  const cell=v=> v==null?"—":`<span class="${v>=15?"up":v<=-15?"down":"muted"}">${v>0?"+":""}${v}</span>`;
+  const cell=v=>{
+    if(v==null) return "—";
+    const w=Math.max(2,Math.min(22,Math.abs(v)/100*22));
+    const left=v>=0?22:22-w;
+    const color=v>=15?"var(--up)":v<=-15?"var(--down)":"var(--muted)";
+    return `<span class="bar"><i class="pip"><i style="left:${left}px;width:${w}px;background:${color}"></i></i><span class="${v>=15?"up":v<=-15?"down":"muted"}">${v>0?"+":""}${v}</span></span>`;
+  };
   rank.innerHTML=`<thead><tr><th>Moneda</th>${DESK_HZ.map(h=>`<th>${esc(h.name)}</th>`).join("")}</tr></thead><tbody>${
     order.map(c=>{ const hot=c===order[0];
       return `<tr class="${hot?"best":""}"><td><button type="button" data-coin="${c}" title="Dejar ${c} elegida en Análisis">${c}</button></td>${DESK_HZ.map(h=>`<td>${cell(grid[h.id][c]&&grid[h.id][c].score)}</td>`).join("")}</tr>`;
@@ -2548,7 +2579,7 @@ function renderDesk(){
   if(S.global&&S.global.market_cap_change_percentage_24h_usd!=null) bits.push("Mercado 24h "+fmtPct(S.global.market_cap_change_percentage_24h_usd,1));
   const oldest=Math.min(...ready.map(c=>S.tech[c].t));
   bits.push("velas "+hhmm(oldest));
-  if(meta) meta.textContent=bits.join(" · ");
+  if(meta) meta.innerHTML=bits.map(t=>`<span>${esc(t)}</span>`).join("");
 }
 let deskLoading=false;
 async function deskPool(items, n, fn){
