@@ -399,6 +399,26 @@ svg text{font-family:var(--f-mono);fill:#7d8ca2}
 .fng .big{font:800 44px var(--f-display)}
 footer{border-top:1px solid var(--line);padding-top:14px}
 @media (max-width:640px){.card{padding:15px;border-radius:15px}.light .act{font-size:25px}.nav button{padding:8px 12px}}
+.desk-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-end;flex-wrap:wrap;margin-bottom:12px}
+.desk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+@media (max-width:1200px){.desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:640px){.desk-grid{grid-template-columns:1fr}}
+.desk-card{border:1px solid var(--line);border-radius:14px;padding:12px 12px 10px;background:rgba(0,0,0,.22);min-width:0;border-top:3px solid var(--line2)}
+.desk-card.up{border-top-color:var(--up)} .desk-card.warn{border-top-color:var(--warn)} .desk-card.down{border-top-color:var(--down)}
+.desk-card .hz{font:700 11px var(--f-display);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.desk-card .when{font-size:11.5px;color:var(--dim);margin-top:2px}
+.desk-card .act{font:800 22px/1.15 var(--f-display);margin:8px 0 2px}
+.desk-card .desk-sub{font:600 13px var(--f-mono);color:var(--accent);margin-top:2px}
+.desk-card ul{margin:8px 0 0;padding-left:16px;display:grid;gap:4px}
+.desk-card li{font-size:12.5px;line-height:1.35;color:var(--muted)}
+.desk-card .lv{margin-top:8px;font:12px/1.45 var(--f-mono);color:var(--fg)}
+.desk-t{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:14px}
+.desk-t th{text-align:right;font-weight:500;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.5px;padding:6px 8px;border-bottom:1px solid var(--line2)}
+.desk-t th:first-child,.desk-t td:first-child{text-align:left}
+.desk-t td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-mono)}
+.desk-t button{background:none;border:0;color:var(--fg);font:700 13px var(--f-display);cursor:pointer;padding:0}
+.desk-t button:hover{color:var(--accent)}
+.desk-t tr.best td{background:rgba(43,196,138,.06)}
 </style>
 </head>
 <body>
@@ -438,6 +458,20 @@ footer{border-top:1px solid var(--line);padding-top:14px}
       <div class="keys" id="hero-keys"></div>
       <div class="todo"><div class="sub" style="margin-bottom:8px">Pasos sugeridos</div><ol id="hero-todo"><li>Cargando datos…</li></ol></div>
     </div>
+  </section>
+
+  <!-- MESA DE OPERACIÓN -->
+  <section class="card c12" id="sec-desk">
+    <div class="desk-top">
+      <div>
+        <h2>Mesa de operación</h2>
+        <p class="hint" style="margin:6px 0 0;max-width:78ch">Aviso de qué mirar para scalping, el día, corto, mediano y largo plazo. Sale de los mismos indicadores de esta mesa: EMA, RSI, MACD, Bollinger, ATR, funding y Fear &amp; Greed. Si el dato cambia, cambia el aviso. No es una orden y no asegura el resultado.</p>
+      </div>
+      <div class="sub" id="desk-meta">Leyendo velas…</div>
+    </div>
+    <div class="desk-grid" id="desk-board"></div>
+    <div style="overflow-x:auto"><table class="desk-t" id="desk-rank"></table></div>
+    <p class="hint" style="margin:10px 0 0">NVIDIA, Tesla, Nasdaq, S&amp;P y el dólar no entran en este ranking: esta mesa no les calcula EMA, RSI ni MACD. Esas lecturas siguen en Acciones y macro. El clic en una moneda la deja elegida para Análisis.</p>
   </section>
 
   <!-- SEÑAL COMPUESTA -->
@@ -984,6 +1018,7 @@ function queueLive(c){
   if(curTab==="ciclo" && c==="BTC" && S.cyc && now-(liveAt.cy||0)>8000){ liveAt.cy=now; renderCycle(); }
   if(curTab==="etf" && ((c==="BTC"&&treasCoin==="bitcoin")||(c==="ETH"&&treasCoin==="ethereum")) && now-(liveAt.tr||0)>8000){ liveAt.tr=now; loadTreasury(); }
   if(curTab==="cartera" && PF.acc && c===PF.coin && now-(liveAt.pf||0)>700){ liveAt.pf=now; pfRenderHead(); pfTools(); }
+  if(curTab==="operar" && now-(liveAt.op||0)>2500 && S.tech.BTC){ liveAt.op=now; const stale=COINS.some(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3); if(stale) loadDesk(); else renderDesk(); }
 }
 
 /* ================= TECHNICALS ================= */
@@ -2300,9 +2335,253 @@ async function loadTreasury(){
   ].join("");
 }
 
+/* ================= MESA DE OPERACIÓN ================= */
+const DESK_HZ=[
+  {id:"scalp", name:"Scalping", when:"Minutos a unas horas"},
+  {id:"day", name:"Diario", when:"La sesión de hoy"},
+  {id:"short", name:"Corto plazo", when:"Días a dos semanas"},
+  {id:"mid", name:"Mediano plazo", when:"Semanas a unos meses"},
+  {id:"long", name:"Largo plazo", when:"Meses"},
+];
+function desk100(parts){
+  const used=parts.filter(p=>p.w && p.s);
+  const w=used.reduce((a,p)=>a+p.w,0);
+  if(!w) return 0;
+  return Math.round(used.reduce((a,p)=>a+Math.max(-2,Math.min(2,p.s))*p.w,0)/(2*w)*100);
+}
+function deskRsi(v){
+  if(v==null||!isFinite(v)) return 0;
+  if(v>=75) return -1.3; if(v>=68) return -0.55; if(v>=55) return 0.55;
+  if(v<=25) return 1.25; if(v<=32) return 0.75; if(v<=42) return -0.4;
+  return 0.1;
+}
+function deskMacd(h, prev){
+  if(h==null||!isFinite(h)) return 0;
+  const rising=prev!=null && h>prev;
+  if(h>0 && rising) return 1;
+  if(h>0) return 0.35;
+  if(rising) return -0.25;
+  return -1;
+}
+function deskBelow(p, xs){
+  const v=xs.filter(x=>x!=null&&isFinite(x)&&x>0&&x<p*0.998);
+  return v.length?Math.max(...v):null;
+}
+function deskAbove(p, xs){
+  const v=xs.filter(x=>x!=null&&isFinite(x)&&x>p*1.002);
+  return v.length?Math.min(...v):null;
+}
+function deskFr(c){
+  if(S.fut[c]&&S.fut[c].fr!=null) return S.fut[c].fr;
+  return S.deskFr&&S.deskFr[c]?S.deskFr[c].fr:null;
+}
+function deskSnap(c){
+  const t=S.tech[c]; if(!t) return null;
+  const a=t.arr||{};
+  const e20_4=a.e20_4?last(a.e20_4):null;
+  const mh4p=a.mh4&&a.mh4.length>1?a.mh4[a.mh4.length-2]:null;
+  return {t, p:S.px[c]||t.price, e20_4, mh4p, A4:a.A4||t.A/3, fr:deskFr(c)};
+}
+function deskBtcTilt(){
+  const t=S.tech.BTC; if(!t) return 0;
+  const p=S.px.BTC||t.price;
+  let s=(p>t.e200?0.5:-0.7)+(t.e50>t.e200?0.3:-0.3);
+  if(t.nD>=200) s+= t.mayer<1?0.4:t.mayer>1.8?-0.6:0;
+  return Math.max(-2, Math.min(2, s));
+}
+function deskFng(){
+  const v=S.fng; if(v==null) return null;
+  const s=v<=15?1.6:v<=25?1.1:v<=40?0.4:v>=85?-1.6:v>=75?-1.1:v>=60?-0.35:0;
+  return {s, text:`Fear & Greed ${v}: lectura contraria del mercado, no de esta moneda`};
+}
+function deskFinish(c, p, parts, notes, stop, entry, ext, extName, kill, stretched){
+  const score=desk100(parts);
+  let act, tone;
+  if(score>=40 && !stretched){ act="Comprar"; tone="up"; }
+  else if(score>=15){ act="Comprar en retroceso"; tone="warn"; }
+  else if(score>-15){ act="Esperar"; tone="muted"; }
+  else { act="No comprar"; tone="down"; }
+  if(tone==="warn" && !entry) act="Comprar en tramos";
+  if(stop && entry && stop>=entry*0.999) stop=entry-(S.tech[c].A||p*0.01)*0.5;
+  if(stop && stop>=p) stop=null;
+  const why=parts.filter(x=>x.text&&x.w).sort((a,b)=>Math.abs(b.s)*b.w-Math.abs(a.s)*a.w).map(x=>x.text);
+  notes.forEach(t=>{ if(why.length<4) why.push(t); });
+  return {c,p,score,act,tone,why:why.slice(0,4),stop,entry,ext,extName,kill};
+}
+function deskEval(c, hz){
+  const sn=deskSnap(c); if(!sn) return null;
+  const {t,p,e20_4,mh4p,A4,fr}=sn;
+  const parts=[], notes=[];
+  const add=(s,w,text)=>{ if(w) parts.push({s,w,text}); };
+  let stop=null, entry=null, ext=null, extName="", kill="Sin nivel nuevo: la lectura sigue igual.", stretched=false;
+  if(hz==="scalp"){
+    if(e20_4) add(p>e20_4?1:-1, 1.3, p>e20_4?`Precio sobre la EMA20 de 4H ($${fmtP(e20_4)})`:`Precio bajo la EMA20 de 4H ($${fmtP(e20_4)})`);
+    add(deskMacd(t.mh4, mh4p), 1.1, `MACD 4H ${t.mh4>0?"positivo":"negativo"}${mh4p!=null?(t.mh4>mh4p?", subiendo":", bajando"):""}`);
+    add(deskRsi(t.r4), 1, `RSI 4H ${fmtN(t.r4,0)}`);
+    if(fr!=null) add(fr>0.05?-1:fr>0.02?-0.45:fr<0?0.8:0, 0.75, `Funding ${fmtN(fr,4)}%${fr>0.05?" · los largos pagan caro":fr<0?" · los cortos pagan el largo":""}`);
+    if(c===SEL && S.book && S.book.imb!=null) add(Math.max(-2,Math.min(2,S.book.imb*4)), 0.45, `Libro ±1% de ${c} ${fmtPct(S.book.imb*100,1)}`);
+    if(t.bwRank<15) notes.push(`Bollinger en squeeze (percentil ${fmtN(t.bwRank,0)}): avisa movimiento, no dirección`);
+    if(t.atrPct>5) notes.push(`ATR diario ${fmtN(t.atrPct,1)}%: el stop de scalp es corto a propósito`);
+    stretched=!!(e20_4&&A4&&p>e20_4+1.2*A4);
+    if(stretched) add(-0.7, 0.8, `Extendido ${fmtN((p/e20_4-1)*100,1)}% sobre la EMA20 de 4H: no perseguir`);
+    stop=p-0.6*(A4||t.A||p*0.004); entry=deskBelow(p,[e20_4]); ext=p+0.9*(A4||t.A||p*0.004); extName="Extensión de 0,9 ATR de 4H";
+    kill=e20_4?`La lectura de compra aparece si recupera la EMA20 de 4H ($${fmtP(e20_4)}).`:"Sin EMA de 4H para este plazo.";
+  } else if(hz==="day"){
+    add(p>t.e20?1:-1, 1.2, p>t.e20?`Precio sobre la EMA20 diaria ($${fmtP(t.e20)})`:`Precio bajo la EMA20 diaria ($${fmtP(t.e20)})`);
+    add(deskRsi(t.r), 1.1, `RSI diario ${fmtN(t.r,0)}`);
+    add(deskMacd(t.mh, t.mhPrev), 1, `MACD diario ${t.mh>0?"positivo":"negativo"}${t.mhPrev!=null?(t.mh>t.mhPrev?", subiendo":", bajando"):""}`);
+    if(t.pctB>1) add(-0.9, 0.8, `Bollinger %B ${fmtN(t.pctB*100,0)}: sobre la banda, no perseguir el día`);
+    else if(t.pctB<0) add(0.85, 0.8, `Bollinger %B bajo la banda inferior: zona de rebote del día`);
+    else add((t.pctB-0.5)*0.6, 0.35, `Bollinger %B ${fmtN(t.pctB*100,0)} dentro de las bandas`);
+    if(t.srsi>80) add(-0.5, 0.45, `Stoch RSI ${fmtN(t.srsi,0)}: agotamiento del día`);
+    else if(t.srsi<20) add(0.5, 0.45, `Stoch RSI ${fmtN(t.srsi,0)}: zona de rebote`);
+    const ch=S.chg[c];
+    if(ch!=null && ch>5 && t.r>65) add(-0.6, 0.5, `El día ya va ${fmtPct(ch,1)} con RSI alto`);
+    else if(ch!=null && ch<-4 && t.r<40) add(0.45, 0.4, `El día va ${fmtPct(ch,1)} y el RSI no está eufórico`);
+    if(t.v30) add(t.v7>t.v30*1.2 && p>t.e20?0.45:t.v7<t.v30*0.8?-0.25:0, 0.4, `Volumen 7d ${fmtPct((t.v7/t.v30-1)*100,0)} contra el de 30d`);
+    stretched=!!(t.A&&p>t.e20+1.2*t.A);
+    if(stretched) add(-0.65, 0.7, "El precio está a más de 1,2 ATR de la EMA20: el día ya está corrido");
+    stop=deskBelow(p,[t.e20, p-t.A]); entry=deskBelow(p,[t.e20]); ext=deskAbove(p,[p+t.A, t.R1]); extName="Extensión de 1 ATR o R1";
+    kill=`La lectura del día cambia si recupera la EMA20 ($${fmtP(t.e20)}).`;
+  } else if(hz==="short"){
+    const up=p>t.e20 && t.e20>t.e50 && p>t.e200, down=p<t.e200 && t.e50<t.e200;
+    add(up?1.2:down?-1.2:(p>t.e50?0.35:-0.45), 1.3, up?"EMA20, EMA50 y precio alineados arriba de la EMA200":down?"Precio y EMA50 debajo de la EMA200":`Precio ${p>t.e50?"sobre":"bajo"} la EMA50 ($${fmtP(t.e50)})`);
+    add(deskRsi(t.r), 0.9, `RSI diario ${fmtN(t.r,0)}`);
+    add(deskMacd(t.mh, t.mhPrev), 0.9, `MACD diario ${t.mh>0?"positivo":"negativo"}`);
+    if(t.e50 && Math.abs(p/t.e50-1)<=0.03 && p>t.e200) add(0.8, 0.7, "Precio a ±3% de la EMA50, con la EMA200 abajo: pullback");
+    if(t.chg7>18) add(-0.8, 0.7, `7 días ${fmtPct(t.chg7,1)}: tramo ya corrido`);
+    else if(t.chg7<-12 && p>t.e200) add(0.6, 0.55, `7 días ${fmtPct(t.chg7,1)} dentro de tendencia mayor`);
+    stretched=!!(t.A&&p>t.e20+2*t.A);
+    stop=deskBelow(p,[t.e50, t.lo30, p-1.5*t.A]); entry=deskBelow(p,[t.e20, t.e50]);
+    ext=deskAbove(p,[t.hi30, t.R1, p+2*t.A]); extName="Primer techo (máx. 30d, R1 o 2 ATR)";
+    kill=p<t.e50?`La compra de corto aparece si recupera la EMA50 ($${fmtP(t.e50)}). La EMA200 está en $${fmtP(t.e200)}.`:`Se anula si pierde la EMA50 ($${fmtP(t.e50)}).`;
+  } else if(hz==="mid"){
+    add(p>t.e200?1:-1, 1.4, p>t.e200?`Precio sobre la EMA200 ($${fmtP(t.e200)})`:`Precio bajo la EMA200 ($${fmtP(t.e200)})`);
+    add(t.e50>t.e200?0.8:-0.8, 1, t.e50>t.e200?"EMA50 sobre EMA200":"EMA50 bajo EMA200");
+    add(deskRsi(t.rW), 0.9, `RSI semanal ${fmtN(t.rW,0)}`);
+    if(t.nD>=200) add(t.mayer<0.9?1:t.mayer<1.1?0.35:t.mayer>2.2?-1.4:t.mayer>1.6?-0.8:0, 1, `Mayer ${fmtN(t.mayer,2)} (precio / media de 200 días)`);
+    if(t.chg30>35) add(-0.7, 0.55, `30 días ${fmtPct(t.chg30,1)}: tramo extendido`);
+    const fg=deskFng(); if(fg) add(fg.s, 0.6, fg.text);
+    if(c!=="BTC"){ const tilt=deskBtcTilt(); add(tilt, 0.75, tilt>=0.4?"Bitcoin de mediano plazo acompaña":tilt<=-0.4?"Bitcoin de mediano plazo no acompaña":"Bitcoin de mediano plazo está neutro"); }
+    stretched=t.nD>=200 && t.mayer>1.6;
+    stop=deskBelow(p,[t.e200, t.lo30]); entry=deskBelow(p,[t.e50, t.e200]);
+    ext=deskAbove(p,[t.e200, t.hi30]); extName=p<t.e200?"La EMA200 es el primer techo":"Máximo de 30 días";
+    kill=p<t.e200?`La compra de mediano aparece con cierres sobre la EMA200 ($${fmtP(t.e200)}).`:`Se anula con cierres bajo la EMA200 ($${fmtP(t.e200)}).`;
+  } else {
+    if(t.nD>=200) add(t.mayer<0.8?1.4:t.mayer<1?0.9:t.mayer<1.2?0.2:t.mayer>2.2?-1.5:t.mayer>1.6?-0.9:0, 1.4, `Mayer ${fmtN(t.mayer,2)}`);
+    else notes.push("Sin 200 días de historia: el Mayer no entra");
+    add(p>t.e200?0.7:-0.5, 1, p>t.e200?`Cierre sobre la EMA200 ($${fmtP(t.e200)})`:`Cierre bajo la EMA200 ($${fmtP(t.e200)})`);
+    if(t.w200){
+      const x=p/t.w200;
+      add(x>=0.85&&x<=1.08?0.9:x>1.4?-0.8:x<0.7?-0.35:0.15, 1, `Media de 200 semanas $${fmtP(t.w200)} · el precio está a ${fmtPct((x-1)*100,1)}`);
+    }
+    add(deskRsi(t.rW), 0.8, `RSI semanal ${fmtN(t.rW,0)}`);
+    if(t.dd<-45 && t.mayer<1) add(0.5, 0.5, `A ${fmtPct(t.dd,0)} del máximo y Mayer bajo 1`);
+    else if(t.dd>-8 && t.mayer>1.4) add(-0.6, 0.5, `A ${fmtPct(t.dd,1)} del máximo: poco margen de largo`);
+    const fg=deskFng(); if(fg) add(fg.s, 0.85, fg.text);
+    if(c==="BTC" && t.s350){ const pi=t.s111/(2*t.s350); if(pi>0.9) add(pi>=1?-1.6:-0.7, 1, `Pi Cycle al ${fmtN(pi*100,0)}% de la señal de techo`); }
+    if(c!=="BTC"){ const tilt=deskBtcTilt(); add(tilt, 0.9, tilt>=0.4?"Bitcoin de largo acompaña al alt":tilt<=-0.4?"Bitcoin de largo no acompaña: el alt queda condicionado":"Bitcoin de largo está neutro"); }
+    if(t.chg90!=null && t.chg90>80) add(-0.6, 0.45, `90 días ${fmtPct(t.chg90,0)}: ya no es zona de acumulación`);
+    stretched=t.nD>=200 && t.mayer>1.6;
+    entry=deskBelow(p,[t.w200, t.e200]);
+    ext=p<t.e200?t.e200:null; extName="La EMA200 es el primer techo de esta acumulación";
+    const longRef=t.w200||t.e200;
+    kill=p<longRef?`El precio ya está bajo la media larga ($${fmtP(longRef)}). Si el score no llega a compra, todavía no hay ventaja suficiente.`:`Sin stop de scalp. Se anula si el cierre semanal pierde $${fmtP(longRef)}.`;
+    stop=null;
+  }
+  return deskFinish(c,p,parts,notes,stop,entry,ext,extName,kill,stretched);
+}
+function deskPick(rows){
+  return rows.slice().sort((a,b)=> b.score-a.score || (S.vol[b.c]||0)-(S.vol[a.c]||0))[0]||null;
+}
+function deskLevels(r){
+  if(r.tone==="up"){
+    const bits=[`Precio $${fmtP(r.p)}`];
+    if(r.stop) bits.push(`Invalidación $${fmtP(r.stop)} (${fmtPct((r.stop/r.p-1)*100,1)})`);
+    if(r.ext) bits.push(`${esc(r.extName)} $${fmtP(r.ext)} (${fmtPct((r.ext/r.p-1)*100,1)})`);
+    else bits.push("Sin objetivo de precio: se mantiene mientras el nivel de invalidación siga en pie");
+    return bits.join("<br>");
+  }
+  if(r.tone==="warn"){
+    const bits=[`Precio $${fmtP(r.p)}`];
+    if(r.entry) bits.push(`Zona de entrada $${fmtP(r.entry)}`);
+    else bits.push("El precio ya está debajo de las medias: la compra es en tramos desde acá, no de una sola vez");
+    if(r.stop) bits.push(`Se anula bajo $${fmtP(r.stop)}`);
+    else if(r.ext) bits.push(`${esc(r.extName)} $${fmtP(r.ext)}`);
+    return bits.join("<br>");
+  }
+  return `Precio $${fmtP(r.p)}<br>${esc(r.kill)}`;
+}
+function renderDesk(){
+  const board=$("desk-board"), rank=$("desk-rank"), meta=$("desk-meta");
+  if(!board) return;
+  const ready=COINS.filter(c=>S.tech[c]);
+  if(!ready.length){ board.innerHTML='<div class="sub">Leyendo velas diarias, semanales y de 4 horas en Binance…</div>'; return; }
+  const grid={}; DESK_HZ.forEach(h=>{ grid[h.id]={}; ready.forEach(c=>{ const r=deskEval(c,h.id); if(r) grid[h.id][c]=r; }); });
+  board.innerHTML=DESK_HZ.map(h=>{
+    const rows=Object.values(grid[h.id]);
+    const best=deskPick(rows); if(!best) return "";
+    const worst=rows.slice().sort((a,b)=>a.score-b.score)[0];
+    const buy=best.tone==="up"||best.tone==="warn";
+    const title=buy?`${best.act} ${best.c}`:best.act;
+    const sub=buy?`Score ${best.score>0?"+":""}${best.score} · ${h.when}`:(best.tone==="down"?`Ninguna tiene sesgo de compra. La menos débil es ${best.c} (${best.score}).`:`Sin ventaja clara. La más cercana es ${best.c} (${best.score>0?"+":""}${best.score}).`);
+    const avoid=worst && worst.c!==best.c && worst.score<=-15?`<li>Evitá ${esc(worst.c)} en este plazo (score ${worst.score}).</li>`:"";
+    return `<article class="desk-card ${best.tone}">
+      <div class="hz">${esc(h.name)}</div>
+      <div class="when">${esc(h.when)}</div>
+      <div class="act ${best.tone==="up"?"up":best.tone==="down"?"down":best.tone==="warn"?"warn":""}">${esc(title)}</div>
+      <div class="desk-sub">${esc(sub)}</div>
+      <ul>${best.why.map(t=>`<li>${esc(t)}</li>`).join("")}${avoid}</ul>
+      <div class="lv">${deskLevels(best)}</div>
+    </article>`;
+  }).join("");
+  const mean=c=>{ const xs=DESK_HZ.map(h=>grid[h.id][c]).filter(Boolean); return xs.length?xs.reduce((s,x)=>s+x.score,0)/xs.length:-999; };
+  const order=ready.slice().sort((a,b)=>mean(b)-mean(a));
+  const cell=v=> v==null?"—":`<span class="${v>=15?"up":v<=-15?"down":"muted"}">${v>0?"+":""}${v}</span>`;
+  rank.innerHTML=`<thead><tr><th>Moneda</th>${DESK_HZ.map(h=>`<th>${esc(h.name)}</th>`).join("")}</tr></thead><tbody>${
+    order.map(c=>{ const hot=c===order[0];
+      return `<tr class="${hot?"best":""}"><td><button type="button" data-coin="${c}" title="Dejar ${c} elegida en Análisis">${c}</button></td>${DESK_HZ.map(h=>`<td>${cell(grid[h.id][c]&&grid[h.id][c].score)}</td>`).join("")}</tr>`;
+    }).join("")
+  }</tbody>`;
+  const bits=[`${ready.length}/${COINS.length} monedas con velas`];
+  if(S.fng!=null) bits.push("Fear & Greed "+S.fng);
+  if(S.global&&S.global.market_cap_change_percentage_24h_usd!=null) bits.push("Mercado 24h "+fmtPct(S.global.market_cap_change_percentage_24h_usd,1));
+  const oldest=Math.min(...ready.map(c=>S.tech[c].t));
+  bits.push("velas "+hhmm(oldest));
+  if(meta) meta.textContent=bits.join(" · ");
+}
+let deskLoading=false;
+async function deskPool(items, n, fn){
+  let i=0; const w=Math.min(n, items.length); if(!w) return;
+  await Promise.all(Array.from({length:w}, async()=>{ while(i<items.length){ const k=items[i++]; try{ await fn(k); }catch(e){ console.warn(e); } } }));
+}
+async function loadDeskFunding(){
+  try{
+    const all=await j(`${FAPI}/fapi/v1/premiumIndex`);
+    if(!Array.isArray(all)) return;
+    S.deskFr=S.deskFr||{};
+    const by={}; all.forEach(x=>{ by[x.symbol]=x; });
+    COINS.forEach(c=>{ const pi=by[c+"USDT"]; if(!pi) return; const fr=+pi.lastFundingRate*100; if(isFinite(fr)) S.deskFr[c]={fr, frA:fr*3*365}; });
+  }catch(e){ console.warn("desk funding", e); }
+}
+async function loadDesk(){
+  if(deskLoading) return;
+  deskLoading=true;
+  const board=$("desk-board");
+  if(board && !S.tech.BTC) board.innerHTML='<div class="sub">Leyendo velas diarias, semanales y de 4 horas en Binance…</div>';
+  try{
+    const stale=COINS.filter(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3);
+    await deskPool(stale, 3, c=>loadTech(c));
+    await loadDeskFunding();
+    renderDesk();
+  }finally{ deskLoading=false; }
+}
+$("sec-desk").addEventListener("click", e=>{ const b=e.target.closest("[data-coin]"); if(b) selectCoin(b.dataset.coin); });
+
 /* ================= PESTAÑAS ================= */
 const TABS={
   resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins"],intro:""},
+  operar:{n:"Operar",ids:["sec-desk"],intro:"Qué haría la mesa ahora en cada plazo, con las 12 monedas que ya calcula este monitor. El número es el mismo tipo de score del pulso (−100 a +100)."},
   cartera:{n:"Mi cartera",ids:["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"],intro:"Cargá tus compras y ventas: calcula solo tu precio promedio, tu ganancia o pérdida y cuánto comprar para promediar. Cada usuario tiene su propia cartera."},
   ciclo:{n:"Ciclo Bitcoin",ids:["sec-cyc","sec-cyc-proj","sec-cyc-chart","sec-cyc-read","sec-cyc-table"],intro:"En qué etapa del ciclo de 4 años estamos: días desde el halving, días de bear market, cuánto falta para el próximo halving y el próximo bull market."},
   etf:{n:"ETF e instituciones",ids:["sec-etf-all","sec-etf-funds","sec-treas"],intro:"Quién compra y quién vende: los flujos de cada ETF de Bitcoin y altcoins (BlackRock, Fidelity, Grayscale, ARK y el resto) y las empresas que acumulan BTC y ETH en su tesorería."},
@@ -2329,7 +2608,8 @@ function showTab(k,user){
   $("tab-intro").textContent=TABS[k].intro; $("tab-intro").hidden=!TABS[k].intro;
   if(!TABDONE.has(k)){ TABDONE.add(k); if(TABINIT[k]) TABINIT[k](); }
   // los gráficos propios se redibujan al tamaño visible
-  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen") renderMap(); if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true); },30);
+  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen") renderMap(); if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true);
+    if(k==="operar"&&TABDONE.has("operar")){ const stale=COINS.some(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3); if(stale) loadDesk(); else renderDesk(); } },30);
   if(user) window.scrollTo({top:0});
 }
 
@@ -2358,6 +2638,7 @@ async function selectCoin(c){
   tabs("ta-tabs",d=>ta(d.s));
   tabs("alt-tabs",d=>{ altPeriod=d.p; renderAlts(); });
   // Los widgets de TradingView se cargan recién cuando abrís su pestaña
+  TABINIT.operar=()=>loadDesk();
   TABINIT.analisis=()=>drawChart();
   TABINIT.cartera=()=>initPf();
   TABINIT.ciclo=()=>initCycle();
