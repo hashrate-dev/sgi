@@ -433,14 +433,20 @@ footer{border-top:1px solid var(--line);padding-top:14px}
 .desk-t{width:100%;border-collapse:collapse;font-size:12.5px}
 .desk-t th{text-align:right;font-weight:600;color:var(--muted);font:600 10px var(--f-display);letter-spacing:.08em;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line2)}
 .desk-t th:first-child,.desk-t td:first-child{text-align:left}
-.desk-t td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-mono)}
+.desk-t th.px,.desk-t td.px{text-align:right;white-space:nowrap}
+.desk-t td.px{font:600 14px/1 var(--f-mono);color:#e8eef6;font-variant-numeric:tabular-nums}
+.desk-t td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:right;font-family:var(--f-mono);vertical-align:middle}
 .desk-t tbody tr:hover td{background:rgba(255,255,255,.03)}
 .desk-t button{background:none;border:0;color:var(--fg);font:700 13px var(--f-display);cursor:pointer;padding:0}
 .desk-t button:hover{color:var(--accent)}
 .desk-t tr.best td{background:rgba(43,196,138,.07)}
-.desk-t .bar{display:inline-flex;align-items:center;justify-content:flex-end;gap:8px}
-.desk-t .pip{position:relative;display:inline-block;width:44px;height:5px;border-radius:99px;background:rgba(255,255,255,.08);vertical-align:middle}
-.desk-t .pip i{position:absolute;top:0;height:5px;border-radius:99px}
+.desk-t .bar{display:flex;align-items:center;justify-content:flex-end;gap:10px;width:100%}
+.desk-t .track{position:relative;flex:1 1 64px;max-width:108px;height:8px;border-radius:99px;background:rgba(255,255,255,.1);overflow:hidden}
+.desk-t .track::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.45)}
+.desk-t .track .fill{position:absolute;top:0;bottom:0;border-radius:99px}
+.desk-t .n{flex:none;min-width:48px;padding:5px 0;text-align:right;font:700 15px/1 var(--f-mono);font-variant-numeric:tabular-nums;letter-spacing:.02em;color:#e8eef6}
+.desk-t .n.up{color:#9dffc8}
+.desk-t .n.down{color:#ffb4b1}
 </style>
 </head>
 <body>
@@ -2564,14 +2570,16 @@ function renderDesk(){
   const order=ready.slice().sort((a,b)=>mean(b)-mean(a));
   const cell=v=>{
     if(v==null) return "—";
-    const w=Math.max(2,Math.min(22,Math.abs(v)/100*22));
-    const left=v>=0?22:22-w;
-    const color=v>=15?"var(--up)":v<=-15?"var(--down)":"var(--muted)";
-    return `<span class="bar"><i class="pip"><i style="left:${left}px;width:${w}px;background:${color}"></i></i><span class="${v>=15?"up":v<=-15?"down":"muted"}">${v>0?"+":""}${v}</span></span>`;
+    const cls=v>=15?"up":v<=-15?"down":"flat";
+    const color=v>0?"#3ddc97":v<0?"#ff6d6a":"#9aafc4";
+    const width=Math.max(8, Math.min(50, Math.abs(v)/2));
+    const left=v>=0?50:50-width;
+    return `<span class="bar"><span class="track" aria-hidden="true"><span class="fill" style="left:${left}%;width:${width}%;background:${color}"></span></span><b class="n ${cls}">${v>0?"+":""}${v}</b></span>`;
   };
-  rank.innerHTML=`<thead><tr><th>Moneda</th>${DESK_HZ.map(h=>`<th>${esc(h.name)}</th>`).join("")}</tr></thead><tbody>${
+  rank.innerHTML=`<thead><tr><th>Moneda</th><th class="px">Precio</th>${DESK_HZ.map(h=>`<th>${esc(h.name)}</th>`).join("")}</tr></thead><tbody>${
     order.map(c=>{ const hot=c===order[0];
-      return `<tr class="${hot?"best":""}"><td><button type="button" data-coin="${c}" title="Dejar ${c} elegida en Análisis">${c}</button></td>${DESK_HZ.map(h=>`<td>${cell(grid[h.id][c]&&grid[h.id][c].score)}</td>`).join("")}</tr>`;
+      const px=S.px[c]||(S.tech[c]&&S.tech[c].price);
+      return `<tr class="${hot?"best":""}"><td><button type="button" data-coin="${c}" title="Dejar ${c} elegida en Análisis">${c}</button></td><td class="px">${px?"$"+fmtP(px):"—"}</td>${DESK_HZ.map(h=>`<td>${cell(grid[h.id][c]&&grid[h.id][c].score)}</td>`).join("")}</tr>`;
     }).join("")
   }</tbody>`;
   const bits=[`${ready.length}/${COINS.length} monedas con velas`];
