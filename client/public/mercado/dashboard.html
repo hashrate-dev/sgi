@@ -535,7 +535,19 @@ footer{border-top:1px solid var(--line);padding-top:14px}
     </div>
     <div class="stats" id="pf-stats"></div>
   </section>
-  <section class="card c4" id="sec-pf-form">
+  <section class="card c12" id="sec-pf-chart">
+    <h2>Tu precio promedio contra el precio de mercado <span class="tag" id="pf-chart-tag">BTC · diario</span></h2>
+    <div id="pf-chart" class="pf-chart"><div class="sub" style="padding:40px 0;text-align:center">Cargá operaciones para ver el gráfico.</div></div>
+    <div class="legend" style="margin-top:10px">
+      <span><i style="border-color:#f7931a;border-top-width:3px"></i>Precio de mercado</span>
+      <span><i style="border-color:#7ee0d6;border-top-style:dashed"></i>Tu precio promedio</span>
+      <span><b style="color:#f7931a">●</b> Compras, el tamaño es el monto</span>
+      <span><b class="down">●</b> Ventas</span>
+      <span><i style="border-top-width:8px;border-color:rgba(61,220,151,.45)"></i>Ganando</span>
+      <span><i style="border-top-width:8px;border-color:rgba(255,107,110,.4)"></i>Perdiendo</span>
+    </div>
+  </section>
+  <section class="card c6" id="sec-pf-form">
     <h2>Cargar operación</h2>
     <form id="pf-form" class="pf-form" autocomplete="off">
       <div class="seg" id="pf-type" role="radiogroup" aria-label="Tipo de operación"><button type="button" data-t="buy" class="on">Compra</button><button type="button" data-t="sell">Venta</button></div>
@@ -560,23 +572,11 @@ footer{border-top:1px solid var(--line);padding-top:14px}
       <div class="pf-msg" id="pf-io-msg" role="status"></div>
     </details>
   </section>
-  <section class="card c12" id="sec-pf-chart">
-    <h2>Tu precio promedio contra el precio de mercado <span class="tag" id="pf-chart-tag">BTC · diario</span></h2>
-    <div id="pf-chart" class="pf-chart"><div class="sub" style="padding:40px 0;text-align:center">Cargá operaciones para ver el gráfico.</div></div>
-    <div class="legend" style="margin-top:10px">
-      <span><i style="border-color:#f7931a;border-top-width:3px"></i>Precio de mercado</span>
-      <span><i style="border-color:#7ee0d6;border-top-style:dashed"></i>Tu precio promedio</span>
-      <span><b style="color:#f7931a">●</b> Compras, el tamaño es el monto</span>
-      <span><b class="down">●</b> Ventas</span>
-      <span><i style="border-top-width:8px;border-color:rgba(61,220,151,.45)"></i>Ganando</span>
-      <span><i style="border-top-width:8px;border-color:rgba(255,107,110,.4)"></i>Perdiendo</span>
-    </div>
-  </section>
   <section class="card c6" id="sec-pf-pnl">
     <h2>Ganancia o pérdida en el tiempo <span class="tag">USD · incluye lo ya realizado</span></h2>
     <div id="pf-pnl"></div>
   </section>
-  <section class="card c6" id="sec-pf-tools">
+  <section class="card c12" id="sec-pf-tools">
     <h2>Calculadoras</h2>
     <div class="pf-tool">
       <div class="l">¿Cuánto tengo que comprar para bajar mi promedio?</div>
