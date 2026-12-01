@@ -998,9 +998,13 @@ function PedidoList({
                               <span className="asic-pedidos-origin">
                                 {pedido.tipo === "reparacion" ? (
                                   <RepairMark />
+                                ) : pedido.origen === "china" ? (
+                                  <span className="asic-pedidos-origin-flag" title="China" role="img" aria-label="China">
+                                    <FlagChina />
+                                  </span>
                                 ) : (
                                   <>
-                                    {pedido.origen === "china" ? <FlagChina /> : <FlagParaguay />}
+                                    <FlagParaguay />
                                     {asicPedidoOrigenLabel(pedido.origen)}
                                   </>
                                 )}
