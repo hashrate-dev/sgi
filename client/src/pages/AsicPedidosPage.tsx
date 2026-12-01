@@ -4,7 +4,7 @@ import { AsicCotizadorCatalogSelect } from "../components/AsicCotizadorCatalogSe
 import { BillingHostingClientPicker } from "../components/BillingHostingClientPicker";
 import { HostingClientSelect, type HostingClientOption } from "../components/HostingClientSelect";
 import { useAuth } from "../contexts/AuthContext";
-import { getClients, getEquipos, getInvoiceById, getInvoices } from "../lib/api";
+import { createEquipo, getClients, getEquipos, getInvoiceById, getInvoices } from "../lib/api";
 import {
   asicBillingDateToIso,
   matchAsicPedidoBilling,
@@ -117,6 +117,204 @@ function procesadorOptionsFor(equipos: EquipoASIC[], modelo: string, marca: stri
     labels.push(proc);
   }
   return uniqueProcessorLabels(labels);
+}
+
+function PedidoModeloProcesadorFields({
+  equipos,
+  marca,
+  equipoKey,
+  procesador,
+  canWrite,
+  idPrefix,
+  onError,
+  onEquipos,
+  onChange,
+}: {
+  equipos: EquipoASIC[];
+  marca: string;
+  equipoKey: string;
+  procesador: string;
+  canWrite: boolean;
+  idPrefix: string;
+  onError: (message: string | null) => void;
+  onEquipos: (updater: (prev: EquipoASIC[]) => EquipoASIC[]) => void;
+  onChange: (next: { equipoKey: string; procesador: string; marca?: string }) => void;
+}) {
+  const [locales, setLocales] = useState<ModeloOption[]>([]);
+  const [nuevoModelo, setNuevoModelo] = useState("");
+  const [nuevoProcesador, setNuevoProcesador] = useState("");
+  const [busy, setBusy] = useState<"procesador" | null>(null);
+
+  const modeloOptions = useMemo(() => {
+    const base = modeloOptionsFor(equipos, marca);
+    const map = new Map(base.map((item) => [item.key, item]));
+    for (const item of locales) {
+      if (marca.trim() && item.marca.toLowerCase() !== marca.trim().toLowerCase()) continue;
+      if (!map.has(item.key)) map.set(item.key, item);
+    }
+    return [...map.values()].sort((a, b) => a.modelo.localeCompare(b.modelo, "es"));
+  }, [equipos, locales, marca]);
+
+  const selected = modeloOptions.find((item) => item.key === equipoKey) ?? null;
+  const procesadorOptions = useMemo(
+    () => (selected ? procesadorOptionsFor(equipos, selected.modelo, selected.marca) : []),
+    [equipos, selected]
+  );
+
+  const elegirModelo = (key: string) => {
+    const next = modeloOptions.find((item) => item.key === key);
+    const procs = next ? procesadorOptionsFor(equipos, next.modelo, next.marca) : [];
+    onChange({
+      equipoKey: key,
+      procesador: procs.length === 1 ? (procs[0] ?? "") : "",
+      marca: next?.marca || undefined,
+    });
+  };
+
+  const agregarModelo = () => {
+    const nombre = nuevoModelo.trim().replace(/\s+/g, " ");
+    if (!nombre) return;
+    if (!marca.trim()) {
+      onError("Elegí la marca antes de agregar un modelo.");
+      return;
+    }
+    const key = `${marca.trim().toLowerCase()}|${nombre.toLowerCase()}`;
+    const existing = modeloOptions.find((item) => item.key === key);
+    if (!existing) {
+      setLocales((prev) => [...prev, { key, marca: marca.trim(), modelo: nombre }]);
+    }
+    onChange({ equipoKey: existing?.key ?? key, procesador: "", marca: marca.trim() });
+    setNuevoModelo("");
+    onError(null);
+  };
+
+  const agregarProcesador = async () => {
+    const nombre = nuevoProcesador.trim().replace(/\s+/g, " ");
+    if (!nombre) return;
+    if (!selected) {
+      onError("Elegí el modelo antes de agregar un procesador.");
+      return;
+    }
+    const marcaEquipo = (selected.marca || marca).trim();
+    if (!marcaEquipo) {
+      onError("Elegí la marca antes de agregar un procesador.");
+      return;
+    }
+    const ya = procesadorOptions.find((item) => processorKey(item) === processorKey(nombre));
+    if (ya) {
+      onChange({ equipoKey, procesador: ya });
+      setNuevoProcesador("");
+      onError(null);
+      return;
+    }
+    setBusy("procesador");
+    onError(null);
+    try {
+      const created = await createEquipo({
+        marcaEquipo,
+        modelo: selected.modelo.trim(),
+        procesador: nombre,
+        precioUSD: 0,
+        marketplaceVisible: false,
+      });
+      onEquipos((prev) => {
+        if (prev.some((item) => item.id === created.id)) return prev;
+        return [
+          ...prev,
+          {
+            id: created.id,
+            numeroSerie: created.numeroSerie,
+            fechaIngreso: created.fechaIngreso,
+            marcaEquipo,
+            modelo: selected.modelo.trim(),
+            procesador: nombre,
+            precioUSD: 0,
+            marketplaceVisible: false,
+          },
+        ];
+      });
+      onChange({ equipoKey, procesador: nombre, marca: marcaEquipo });
+      setNuevoProcesador("");
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <>
+      <label>
+        Modelo
+        <select value={equipoKey} required onChange={(e) => elegirModelo(e.target.value)}>
+          <option value="">Seleccionar modelo</option>
+          {modeloOptions.map((item) => (
+            <option key={item.key} value={item.key}>
+              {item.modelo}
+            </option>
+          ))}
+        </select>
+        {equipos.length === 0 && locales.length === 0 ? (
+          <small className="text-muted">No hay modelos cargados en la base de equipos ASIC.</small>
+        ) : null}
+        {canWrite ? (
+          <div className="asic-pedidos-addline">
+            <input
+              id={`${idPrefix}-nuevo-modelo`}
+              value={nuevoModelo}
+              onChange={(e) => setNuevoModelo(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                agregarModelo();
+              }}
+              maxLength={120}
+              placeholder="Nuevo modelo"
+            />
+            <button type="button" className="asic-pedidos-ghost" disabled={!nuevoModelo.trim()} onClick={agregarModelo}>
+              Agregar
+            </button>
+          </div>
+        ) : null}
+      </label>
+      <label>
+        Procesador
+        <select value={procesador} required disabled={!selected} onChange={(e) => onChange({ equipoKey, procesador: e.target.value })}>
+          <option value="">{selected ? "Seleccionar procesador" : "Seleccionar modelo primero"}</option>
+          {procesadorOptions.map((item) => (
+            <option key={item} value={item}>
+              {item}
+            </option>
+          ))}
+        </select>
+        {canWrite ? (
+          <div className="asic-pedidos-addline">
+            <input
+              id={`${idPrefix}-nuevo-procesador`}
+              value={nuevoProcesador}
+              onChange={(e) => setNuevoProcesador(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                void agregarProcesador();
+              }}
+              maxLength={120}
+              placeholder={selected ? "Nuevo procesador" : "Elegí un modelo primero"}
+              disabled={!selected || busy === "procesador"}
+            />
+            <button
+              type="button"
+              className="asic-pedidos-ghost"
+              disabled={!selected || busy === "procesador" || !nuevoProcesador.trim()}
+              onClick={() => void agregarProcesador()}
+            >
+              Agregar
+            </button>
+          </div>
+        ) : null}
+      </label>
+    </>
+  );
 }
 
 type LineaDraft = {
@@ -609,54 +807,21 @@ function PedidoList({
                 onError={setCatalogError}
               />
             </div>
-            <label>
-              Modelo
-              <select
-                value={equipoKey}
-                required
-                onChange={(e) => {
-                  const next = modeloOptions.find((item) => item.key === e.target.value);
-                  setEquipoKey(e.target.value);
-                  setProcesador("");
-                  if (!next) return;
-                  if (next.marca) setMarca(next.marca);
-                  const procs = uniqueProcessorLabels(
-                    equipos
-                      .filter((item) => {
-                        const modelo = String(item.modelo ?? "").trim().toLowerCase();
-                        const marcaItem = String(item.marcaEquipo ?? "").trim().toLowerCase();
-                        return modelo === next.modelo.toLowerCase() && (!next.marca || marcaItem === next.marca.toLowerCase());
-                      })
-                      .map((item) => String(item.procesador ?? "").trim())
-                  );
-                  if (procs.length === 1) setProcesador(procs[0] ?? "");
-                }}
-              >
-                <option value="">Seleccionar modelo</option>
-                {modeloOptions.map((item) => (
-                  <option key={item.key} value={item.key}>
-                    {item.modelo}
-                  </option>
-                ))}
-              </select>
-              {equipos.length === 0 ? <small className="text-muted">No hay modelos cargados en la base de equipos ASIC.</small> : null}
-            </label>
-            <label>
-              Procesador
-              <select
-                value={procesador}
-                required
-                disabled={!modeloSeleccionado}
-                onChange={(e) => setProcesador(e.target.value)}
-              >
-                <option value="">{modeloSeleccionado ? "Seleccionar procesador" : "Seleccionar modelo primero"}</option>
-                {procesadorOptions.map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <PedidoModeloProcesadorFields
+              equipos={equipos}
+              marca={marca}
+              equipoKey={equipoKey}
+              procesador={procesador}
+              canWrite={canWrite}
+              idPrefix="asic-pedido"
+              onError={setCatalogError}
+              onEquipos={setEquipos}
+              onChange={({ equipoKey: nextKey, procesador: nextProc, marca: nextMarca }) => {
+                setEquipoKey(nextKey);
+                setProcesador(nextProc);
+                if (nextMarca) setMarca(nextMarca);
+              }}
+            />
             <div className="span-2">
               {extras.map((draft) => (
                 <ExtraLineaEditor
@@ -667,6 +832,7 @@ function PedidoList({
                   onChange={(next) => setExtras((prev) => prev.map((item) => (item.uid === draft.uid ? next : item)))}
                   onRemove={() => setExtras((prev) => prev.filter((item) => item.uid !== draft.uid))}
                   onError={setCatalogError}
+                  onEquipos={setEquipos}
                 />
               ))}
               <button type="button" className="asic-pedidos-ghost" onClick={() => setExtras((prev) => [...prev, emptyLineaDraft()])}>
@@ -1618,6 +1784,7 @@ function ExtraLineaEditor({
   onChange,
   onRemove,
   onError,
+  onEquipos,
 }: {
   equipos: EquipoASIC[];
   draft: LineaDraft;
@@ -1625,13 +1792,9 @@ function ExtraLineaEditor({
   onChange: (next: LineaDraft) => void;
   onRemove: () => void;
   onError: (message: string | null) => void;
+  onEquipos: (updater: (prev: EquipoASIC[]) => EquipoASIC[]) => void;
 }) {
   const modeloOptions = useMemo(() => modeloOptionsFor(equipos, draft.marca), [equipos, draft.marca]);
-  const selected = modeloOptions.find((item) => item.key === draft.equipoKey) ?? null;
-  const procesadorOptions = useMemo(
-    () => (selected ? procesadorOptionsFor(equipos, selected.modelo, selected.marca) : []),
-    [equipos, selected]
-  );
 
   return (
     <div className="asic-op-extra">
@@ -1676,46 +1839,24 @@ function ExtraLineaEditor({
             onError={onError}
           />
         </div>
-        <label>
-          Modelo
-          <select
-            value={draft.equipoKey}
-            required
-            onChange={(e) => {
-              const next = modeloOptions.find((item) => item.key === e.target.value);
-              const procs = next ? procesadorOptionsFor(equipos, next.modelo, next.marca) : [];
-              onChange({
-                ...draft,
-                equipoKey: e.target.value,
-                marca: next?.marca || draft.marca,
-                procesador: procs.length === 1 ? (procs[0] ?? "") : "",
-              });
-            }}
-          >
-            <option value="">Seleccionar modelo</option>
-            {modeloOptions.map((item) => (
-              <option key={item.key} value={item.key}>
-                {item.modelo}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          Procesador
-          <select
-            value={draft.procesador}
-            required
-            disabled={!selected}
-            onChange={(e) => onChange({ ...draft, procesador: e.target.value })}
-          >
-            <option value="">{selected ? "Seleccionar procesador" : "Seleccionar modelo primero"}</option>
-            {procesadorOptions.map((item) => (
-              <option key={item} value={item}>
-                {item}
-              </option>
-            ))}
-          </select>
-        </label>
+        <PedidoModeloProcesadorFields
+          equipos={equipos}
+          marca={draft.marca}
+          equipoKey={draft.equipoKey}
+          procesador={draft.procesador}
+          canWrite={canWrite}
+          idPrefix={`asic-pedido-extra-${draft.uid}`}
+          onError={onError}
+          onEquipos={onEquipos}
+          onChange={({ equipoKey, procesador, marca }) =>
+            onChange({
+              ...draft,
+              equipoKey,
+              procesador,
+              marca: marca || draft.marca,
+            })
+          }
+        />
       </div>
     </div>
   );
@@ -1796,6 +1937,7 @@ function OperacionMasEquipos({
           setLocalErr(null);
         }}
         onError={setLocalErr}
+        onEquipos={setEquipos}
       />
       <button type="submit" className="asic-pedidos-primary" disabled={busy}>
         {busy ? "Guardando…" : "Sumar a esta operación"}

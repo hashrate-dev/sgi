@@ -340,6 +340,14 @@ export async function initDb() {
     // eslint-disable-next-line no-console
     console.warn("[DB] restoreKhodtsevClient:", msg);
   }
+  try {
+    const { ensureZ15k300Equipo } = await import("../lib/ensureZ15k300Equipo.js");
+    await ensureZ15k300Equipo();
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    // eslint-disable-next-line no-console
+    console.warn("[DB] ensureZ15k300Equipo:", msg);
+  }
   return _db;
 }
 
