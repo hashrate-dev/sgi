@@ -311,6 +311,25 @@
   border-radius: 3px;
 }
 
+.asic-pedidos-repair {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.55rem;
+  height: 1.55rem;
+  border-radius: 8px;
+  background: #fff7ed;
+  color: #c2410c;
+  border: 1px solid #fdba74;
+  flex: 0 0 auto;
+}
+
+.asic-pedidos-repair svg {
+  width: 1rem;
+  height: 1rem;
+  display: block;
+}
+
 .asic-pedidos-lead .asic-op-line {
   display: block;
 }

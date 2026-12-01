@@ -997,7 +997,7 @@ function PedidoList({
                             <td rowSpan={lineas.length}>
                               <span className="asic-pedidos-origin">
                                 {pedido.tipo === "reparacion" ? (
-                                  "Reparación"
+                                  <RepairMark />
                                 ) : (
                                   <>
                                     {pedido.origen === "china" ? <FlagChina /> : <FlagParaguay />}
@@ -2080,6 +2080,23 @@ function asicPedidoStageShort(key: AsicPedidoStageKey): string {
 }
 
 const CHINA_STAR = "0,-1 0.225,-0.309 0.951,-0.309 0.363,0.118 0.588,0.809 0,0.382 -0.588,0.809 -0.363,0.118 -0.951,-0.309 -0.225,-0.309";
+
+function RepairMark() {
+  return (
+    <span className="asic-pedidos-repair" title="Reparación" role="img" aria-label="Reparación">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"
+        />
+      </svg>
+    </span>
+  );
+}
 
 function FlagChina() {
   return (
