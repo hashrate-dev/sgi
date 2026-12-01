@@ -24,6 +24,14 @@ type Props = {
   hint?: string;
 };
 
+const MEDIO_BAR = [
+  { key: "bank" as const, label: "Banco / contado USD", color: "#2563eb" },
+  { key: "stable" as const, label: "USDT / USDC", color: "#059669" },
+  { key: "pesos" as const, label: "Pesos", color: "#d97706" },
+  { key: "gs" as const, label: "Guaraníes", color: "#7c3aed" },
+  { key: "other" as const, label: "Otros", color: "#64748b" },
+];
+
 function buildRows(b: MedioPagoBucketsSummary): Row[] {
   const medios: Row[] = [
     { id: "bank", kind: "currency", title: "Banco / contado USD", hint: "Santander, Interfisa, USD contado", amount: b.bank },
@@ -49,6 +57,19 @@ export function GastosPorMedioPagoListCard({ buckets, hint }: Props) {
   return (
     <section className="monitor-financiero-prov-list monitor-financiero-prov-list--medios" aria-label="Gastos por medio de pago en USD">
       <MonitorFinancieroSectionHeader variant="card" title="Gastos por medio de pago (USD)" subtitle={hint} />
+      {buckets.total > 0.005 ? (
+        <div className="mb-2" aria-hidden>
+          <div className="d-flex" style={{ height: 12, borderRadius: 99, overflow: "hidden", background: "#e2e8f0" }}>
+            {MEDIO_BAR.filter((p) => buckets[p.key] > 0.005).map((p) => (
+              <div
+                key={p.key}
+                title={`${p.label}: ${((buckets[p.key] / buckets.total) * 100).toFixed(1)}%`}
+                style={{ width: `${(buckets[p.key] / buckets.total) * 100}%`, background: p.color }}
+              />
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       {sinDatos ? (
         <p className="monitor-financiero-prov-list__empty text-muted small mb-0">

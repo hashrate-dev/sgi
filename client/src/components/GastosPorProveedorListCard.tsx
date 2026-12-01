@@ -25,6 +25,14 @@ export function GastosPorProveedorListCard({ rows, totalPeriodoUsd, hint }: Prop
   return (
     <section className="monitor-financiero-prov-list" aria-label="Gastos por proveedor en USD">
       <MonitorFinancieroSectionHeader variant="card" title="Gastos por proveedor (USD)" subtitle={hint} />
+      {rows.length > 0 && totalPeriodoUsd > 0.005 ? (
+        <p className="small text-muted mb-2" style={{ fontSize: "0.75rem", lineHeight: 1.4 }}>
+          {rows[0]!.name} concentra {((rows[0]!.totalUsd / totalPeriodoUsd) * 100).toFixed(1)}% del período
+          {rows.length > 1
+            ? `. Los dos primeros, ${(((rows[0]!.totalUsd + rows[1]!.totalUsd) / totalPeriodoUsd) * 100).toFixed(1)}%.`
+            : "."}
+        </p>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className="monitor-financiero-prov-list__empty text-muted small mb-0">No hay proveedores con gastos en el período filtrado.</p>

@@ -1,6 +1,7 @@
 import type { ContabilidadGasto, HostingFxOperation, HostingInvoiceTransferCommissionRow } from "./api";
 import { monthlyTripleIngresosArrays, type InvoiceMonthNetRow } from "./monitorTripleIngresoKpi";
 import { isHostingMarginSupplierGasto } from "./hostingMargenCost";
+import { includedMonthEndIndex } from "./monitorClosedMonths";
 
 const EPS = 0.0005;
 
@@ -29,6 +30,8 @@ export type MonitorResultadoKpi = {
   rangeTitle: string;
   nMonthsPositive: number;
   nMonthsWithData: number;
+  /** Meses del promedio y de “vs. mes anterior” (sin el mes abierto si todavía está en cero). */
+  closedMonths: number;
   chartRangeTitle: string;
 };
 
@@ -146,6 +149,121 @@ export function buildMonitorResultadoYearSeries(
   });
 }
 
+function monthMoved(m: MonitorResultadoMonth): boolean {
+  return (
+    m.ingresos > EPS ||
+    m.gastos > EPS ||
+    m.costosAsic > EPS ||
+    m.costosHosting > EPS ||
+    Math.abs(m.cambioUsd) > EPS
+  );
+}
+
+export type MonitorCascadaSnapshot = {
+  nMonths: number;
+  rangeLabel: string;
+  hosting: number;
+  asic: number;
+  costosHosting: number;
+  costosAsic: number;
+  margenHosting: number;
+  margenAsic: number;
+  cambio: number;
+  gastos: number;
+  resultado: number;
+  margenHostingPct: number | null;
+  margenAsicPct: number | null;
+  margenBruto: number;
+  margenBrutoPct: number | null;
+  breakevenCobrosMensual: number | null;
+  cobrosPromedio: number | null;
+  gastosPromedio: number | null;
+};
+
+/** Totales del año sobre meses cerrados. El mes en curso entra solo si ya tiene movimiento. */
+export function buildMonitorCascadaSnapshot(
+  year: number,
+  gastosItems: ContabilidadGasto[] | null | undefined,
+  operations: HostingFxOperation[] | null | undefined,
+  hostingInvoices: InvoiceMonthNetRow[] | null | undefined,
+  asicInvoices: InvoiceMonthNetRow[] | null | undefined,
+  hostingSupplierNumbers?: string[] | null,
+  hostingCostItems?: ContabilidadGasto[] | null,
+  transferCommissionInvoices?: HostingInvoiceTransferCommissionRow[] | null,
+  mesYm?: string | null
+): MonitorCascadaSnapshot {
+  const months = buildMonitorResultadoYearSeries(
+    year,
+    gastosItems,
+    operations,
+    hostingInvoices,
+    asicInvoices,
+    hostingSupplierNumbers,
+    hostingCostItems,
+    transferCommissionInvoices
+  );
+  const econ = monthlyTripleIngresosArrays(
+    operations,
+    hostingInvoices,
+    asicInvoices,
+    year,
+    gastosItems,
+    hostingSupplierNumbers,
+    hostingCostItems,
+    transferCommissionInvoices
+  );
+  const end = includedMonthEndIndex(year, months.map(monthMoved));
+  let from = 0;
+  let n = end < 0 ? 0 : end + 1;
+  const mk = String(mesYm ?? "").trim().slice(0, 7);
+  if (/^\d{4}-\d{2}$/.test(mk) && mk.startsWith(String(year))) {
+    const idx = Number.parseInt(mk.slice(5, 7), 10) - 1;
+    if (idx >= 0 && idx < 12) {
+      from = idx;
+      n = 1;
+    }
+  }
+  const sumN = (a: number[]) => a.slice(from, from + n).reduce((s, x) => s + x, 0);
+  const hosting = sumN(econ.hosting);
+  const asic = sumN(econ.asic);
+  const costosHosting = sumN(econ.hostingCost);
+  const costosAsic = sumN(econ.asicCost);
+  const margenHosting = sumN(econ.hostingMargin);
+  const margenAsic = sumN(econ.asicMargin);
+  const cambio = sumN(econ.cambio);
+  const gastos = sumN(months.map((m) => m.gastos));
+  const resultado = hosting + asic - costosHosting - costosAsic + cambio - gastos;
+  const cobros = hosting + asic;
+  const margenBruto = margenHosting + margenAsic + cambio;
+  const rate = cobros > EPS ? margenBruto / cobros : null;
+  const gastosPromedio = n > 0 ? gastos / n : null;
+  const first = months[from];
+  const last = n > 0 ? months[from + n - 1] : undefined;
+  const rangeLabel =
+    first && last ? (first.ym === last.ym ? `${first.label} ${year}` : `${first.label} – ${last.label} ${year}`) : String(year);
+  return {
+    nMonths: n,
+    rangeLabel,
+    hosting,
+    asic,
+    costosHosting,
+    costosAsic,
+    margenHosting,
+    margenAsic,
+    cambio,
+    gastos,
+    resultado,
+    margenHostingPct: hosting > EPS ? (margenHosting / hosting) * 100 : null,
+    margenAsicPct: asic > EPS ? (margenAsic / asic) * 100 : null,
+    margenBruto,
+    margenBrutoPct: cobros > EPS ? (margenBruto / cobros) * 100 : null,
+    breakevenCobrosMensual:
+      rate != null && rate > 0.001 && gastosPromedio != null && gastosPromedio > EPS ? gastosPromedio / rate : null,
+    cobrosPromedio: n > 0 ? cobros / n : null,
+    gastosPromedio,
+  };
+}
+
 export function computeMonitorResultadoKpi(
   year: number,
   mesYm: string | null,
@@ -183,27 +301,33 @@ export function computeMonitorResultadoKpi(
       rangeTitle: formatMonthShortEs(mesYm),
       nMonthsPositive: resultadoUsd > EPS ? 1 : 0,
       nMonthsWithData: ingresos > EPS || gastos > EPS || costosAsic > EPS || costosHosting > EPS || Math.abs(cambioUsd) > EPS ? 1 : 0,
+      closedMonths: 1,
       chartRangeTitle,
     };
   }
 
-  const ingresos = months.reduce((s, m) => s + m.ingresos, 0);
-  const costosAsic = months.reduce((s, m) => s + m.costosAsic, 0);
-  const costosHosting = months.reduce((s, m) => s + m.costosHosting, 0);
-  const cambioUsd = months.reduce((s, m) => s + m.cambioUsd, 0);
-  const gastos = months.reduce((s, m) => s + m.gastos, 0);
-  const resultadoUsd = months.reduce((s, m) => s + m.resultadoUsd, 0);
+  const end = includedMonthEndIndex(year, months.map(monthMoved));
+  const closed = end < 0 ? 0 : end + 1;
+  const considered = months.slice(0, closed);
+  const ingresos = considered.reduce((s, m) => s + m.ingresos, 0);
+  const costosAsic = considered.reduce((s, m) => s + m.costosAsic, 0);
+  const costosHosting = considered.reduce((s, m) => s + m.costosHosting, 0);
+  const cambioUsd = considered.reduce((s, m) => s + m.cambioUsd, 0);
+  const gastos = considered.reduce((s, m) => s + m.gastos, 0);
+  const resultadoUsd = considered.reduce((s, m) => s + m.resultadoUsd, 0);
   const margenPct = ingresos > EPS ? (resultadoUsd / ingresos) * 100 : null;
-  const nMonthsPositive = months.filter((m) => m.resultadoUsd > EPS).length;
-  const nMonthsWithData = months.filter(
-    (m) => m.ingresos > EPS || m.gastos > EPS || m.costosAsic > EPS || m.costosHosting > EPS || Math.abs(m.cambioUsd) > EPS
-  ).length;
+  const nMonthsPositive = considered.filter((m) => m.resultadoUsd > EPS).length;
+  const nMonthsWithData = considered.filter(monthMoved).length;
   let pctVsPrevResultado: number | null = null;
-  if (months.length >= 2) {
-    const last = months[11]!.resultadoUsd;
-    const prev = months[10]!.resultadoUsd;
+  if (considered.length >= 2) {
+    const last = considered[considered.length - 1]!.resultadoUsd;
+    const prev = considered[considered.length - 2]!.resultadoUsd;
     if (Math.abs(prev) > EPS) pctVsPrevResultado = ((last - prev) / Math.abs(prev)) * 100;
   }
+  const chartRangeTitleClosed =
+    considered.length === 0
+      ? String(year)
+      : `${formatMonthAxisEs(considered[0]!.ym)} – ${formatMonthAxisEs(considered[considered.length - 1]!.ym)} · ${year}`;
   return {
     ingresos,
     costosAsic,
@@ -217,6 +341,7 @@ export function computeMonitorResultadoKpi(
     rangeTitle: "",
     nMonthsPositive,
     nMonthsWithData,
-    chartRangeTitle,
+    closedMonths: closed,
+    chartRangeTitle: chartRangeTitleClosed,
   };
 }

@@ -1,6 +1,7 @@
 import type { ContabilidadGasto, HostingFxOperation, HostingInvoiceTransferCommissionRow } from "./api";
 import { hostingFxOperationProfitUsd } from "./hostingFxOperationProfit";
 import { monthlyHostingTransferCommission12 } from "./hostingHistorialFilters";
+import { includedMonthEndIndex } from "./monitorClosedMonths";
 
 /** Fila de comprobante para el monitor de ingresos. */
 export type InvoiceMonthNetRow = {
@@ -503,28 +504,33 @@ export function computeTripleKpiResult(
   }
 
   const sumArr = (a: number[]) => a.reduce((s, x) => s + x, 0);
-  const totalCambio = sumArr(cambio12);
-  const totalHosting = sumArr(hosting12);
-  const totalAsic = sumArr(asic12);
-  const totalAsicMargin = sumArr(asicMargin12);
-  const totalHostingMargin = sumArr(hostingMargin12);
-  const totalIngresos = sumArr(ingresos);
-  const totalMargen = sumArr(margen);
-  const avgMonthlyCombined = totalIngresos / 12;
-  const avgMonthlyMargen = totalMargen / 12;
-  let bestMonthValue = ingresos[0] ?? 0;
-  for (let i = 1; i < 12; i++) {
-    if ((ingresos[i] ?? 0) > bestMonthValue) bestMonthValue = ingresos[i]!;
+  const movement = ingresos.map((v, i) => Math.abs(v) > EPS || Math.abs(margen[i] ?? 0) > EPS);
+  const end = includedMonthEndIndex(year, movement);
+  const n = end < 0 ? 0 : end + 1;
+  const ingresosC = ingresos.slice(0, n);
+  const margenC = margen.slice(0, n);
+  const totalCambio = sumArr(cambio12.slice(0, n));
+  const totalHosting = sumArr(hosting12.slice(0, n));
+  const totalAsic = sumArr(asic12.slice(0, n));
+  const totalAsicMargin = sumArr(asicMargin12.slice(0, n));
+  const totalHostingMargin = sumArr(hostingMargin12.slice(0, n));
+  const totalIngresos = sumArr(ingresosC);
+  const totalMargen = sumArr(margenC);
+  const avgMonthlyCombined = n > 0 ? totalIngresos / n : 0;
+  const avgMonthlyMargen = n > 0 ? totalMargen / n : 0;
+  let bestMonthValue = ingresosC[0] ?? 0;
+  for (let i = 1; i < ingresosC.length; i++) {
+    if ((ingresosC[i] ?? 0) > bestMonthValue) bestMonthValue = ingresosC[i]!;
   }
-  const nMonthsWithData = ingresos.filter((v, i) => v > EPS || (margen[i] ?? 0) > EPS).length;
+  const nMonthsWithData = ingresosC.filter((v, i) => v > EPS || (margenC[i] ?? 0) > EPS).length;
   let pctVsPrev: number | null = null;
   let pctVsPrevMargen: number | null = null;
-  if (ingresos.length >= 2) {
-    const last = ingresos[11]!;
-    const prev = ingresos[10]!;
+  if (n >= 2) {
+    const last = ingresosC[n - 1]!;
+    const prev = ingresosC[n - 2]!;
     if (Math.abs(prev) > EPS) pctVsPrev = ((last - prev) / prev) * 100;
-    const lastM = margen[11]!;
-    const prevM = margen[10]!;
+    const lastM = margenC[n - 1]!;
+    const prevM = margenC[n - 2]!;
     if (Math.abs(prevM) > EPS) pctVsPrevMargen = ((lastM - prevM) / prevM) * 100;
   }
   return pack(totalCambio, totalHosting, totalAsic, totalAsicMargin, totalHostingMargin, totalIngresos, totalMargen, {

@@ -13,6 +13,7 @@ import {
   buildMonitorResultadoYearSeries,
   computeMonitorResultadoKpi,
 } from "../lib/monitorResultadoMensual";
+import { includedMonthEndIndex } from "../lib/monitorClosedMonths";
 import type { PresupuestoFilterControl } from "./MonitorGastosMensualCard";
 
 const ACCENT_POS = "#15803d";
@@ -20,49 +21,13 @@ const ACCENT_NEG = "#dc2626";
 const ACCENT_MARGEN = "#2563eb";
 const ACCENT_PROMEDIO = "#78716c";
 
-/** Ejes USD y % con el cero en la misma altura visual. */
-function dualAxisZeroAligned(
-  usdValues: number[],
-  pctValues: number[],
-  padRatio = 0.14
-): { yMin: number; yMax: number; y1Min: number; y1Max: number } {
-  const minR = Math.min(...usdValues, 0);
-  const maxR = Math.max(...usdValues, 0);
-  const padUsd = Math.max(Math.abs(minR), Math.abs(maxR), 500) * padRatio;
-
-  const finitePct = pctValues.filter(Number.isFinite);
-  const minP = finitePct.length ? Math.min(...finitePct, 0) : -15;
-  const maxP = finitePct.length ? Math.max(...finitePct, 0) : 15;
-  const padPct = Math.max(Math.abs(minP), Math.abs(maxP), 8) * padRatio;
-
-  let yMin = minR - (minR < 0 ? padUsd : 0);
-  let yMax = maxR + padUsd;
-  if (yMin >= 0) yMin = 0;
-  if (yMax <= 0) yMax = padUsd;
-
-  let y1Min = minP - (minP < 0 ? padPct : 0);
-  let y1Max = maxP + padPct;
-  if (y1Min >= 0) y1Min = 0;
-  if (y1Max <= 0) y1Max = padPct;
-
-  const zeroFrac = (min: number, max: number) => {
-    if (max <= 0) return 1;
-    if (min >= 0) return 0;
-    return -min / (max - min);
-  };
-
-  const fUsd = zeroFrac(yMin, yMax);
-  const fPct = zeroFrac(y1Min, y1Max);
-  const target = Math.max(fUsd, fPct, 0.08);
-
-  if (fUsd < target && yMax > 0) {
-    yMin = (-target * yMax) / (1 - target);
-  }
-  if (fPct < target && y1Max > 0) {
-    y1Min = (-target * y1Max) / (1 - target);
-  }
-
-  return { yMin, yMax, y1Min, y1Max };
+function usdAxis(values: number[], padRatio = 0.12): { yMin: number; yMax: number } {
+  const minR = Math.min(...values, 0);
+  const maxR = Math.max(...values, 0);
+  const pad = Math.max(Math.abs(minR), Math.abs(maxR), 500) * padRatio;
+  const yMin = minR < 0 ? minR - pad : 0;
+  const yMax = Math.max(maxR + pad, pad);
+  return { yMin, yMax };
 }
 
 function barGradientResultado(
@@ -160,44 +125,50 @@ export function MonitorResultadoMargenCard({
     [year, mesYm, chartYearSeries]
   );
 
+  const plotted = useMemo(() => {
+    const movement = chartYearSeries.map(
+      (m) => m.ingresos > 0.0005 || m.gastos > 0.0005 || m.costosAsic > 0.0005 || m.costosHosting > 0.0005 || Math.abs(m.cambioUsd) > 0.0005
+    );
+    const end = includedMonthEndIndex(year, movement);
+    return end < 0 ? [] : chartYearSeries.slice(0, end + 1);
+  }, [chartYearSeries, year]);
+
   const highlightMonthIndex = chartMonthDataIndex(mesYm, year);
-  const chartDataKey = `${year}|${mesYm ?? ""}|${chartYearSeries.map((m) => m.resultadoUsd).join(",")}`;
+  const chartDataKey = `${year}|${mesYm ?? ""}|${plotted.map((m) => m.resultadoUsd).join(",")}`;
 
   const chartInsights = useMemo(() => {
-    let best = chartYearSeries[0];
-    let worst = chartYearSeries[0];
-    for (const m of chartYearSeries) {
+    let best = plotted[0];
+    let worst = plotted[0];
+    for (const m of plotted) {
       if (m.resultadoUsd > (best?.resultadoUsd ?? -Infinity)) best = m;
       if (m.resultadoUsd < (worst?.resultadoUsd ?? Infinity)) worst = m;
     }
-    const withMovement = chartYearSeries.filter((m) => m.ingresos > 0.005 || m.gastos > 0.005);
-    const avgResultado =
-      withMovement.length > 0
-        ? withMovement.reduce((s, m) => s + m.resultadoUsd, 0) / withMovement.length
-        : null;
-    const withIngreso = chartYearSeries.filter((m) => m.ingresos > 0.005 && m.margenPct != null);
+    const avgResultado = plotted.length > 0 ? plotted.reduce((s, m) => s + m.resultadoUsd, 0) / plotted.length : null;
+    const withIngreso = plotted.filter((m) => m.ingresos > 0.005 && m.margenPct != null);
     const avgMargen =
       withIngreso.length > 0
         ? withIngreso.reduce((s, m) => s + (m.margenPct ?? 0), 0) / withIngreso.length
         : null;
-    return { best, worst, avgResultado, avgMargen, nMovement: withMovement.length };
-  }, [chartYearSeries]);
+    return { best, worst, avgResultado, avgMargen, nMovement: plotted.length };
+  }, [plotted]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
 
-    const labels = chartYearSeries.map((m) => m.label);
-    const resultados = chartYearSeries.map((m) => m.resultadoUsd);
-    const margenes = chartYearSeries.map((m) => (m.margenPct != null ? m.margenPct : NaN));
+    const labels = plotted.map((m) => m.label);
+    const resultados = plotted.map((m) => m.resultadoUsd);
+    let acc = 0;
+    const acumulado = resultados.map((v) => {
+      acc += v;
+      return acc;
+    });
     const hi = highlightMonthIndex;
     const avgResultado = chartInsights.avgResultado;
 
     const usdForScale =
-      avgResultado != null && Number.isFinite(avgResultado)
-        ? [...resultados, avgResultado]
-        : resultados;
-    const { yMin, yMax, y1Min, y1Max } = dualAxisZeroAligned(usdForScale, margenes);
+      avgResultado != null && Number.isFinite(avgResultado) ? [...resultados, ...acumulado, avgResultado] : [...resultados, ...acumulado];
+    const { yMin, yMax } = usdAxis(usdForScale);
 
     const promedioLine =
       avgResultado != null && Number.isFinite(avgResultado)
@@ -246,16 +217,13 @@ export function MonitorResultadoMargenCard({
             : []),
           {
             type: "line",
-            label: "Margen sobre ingresos (%)",
-            data: margenes,
-            yAxisID: "y1",
+            label: "Resultado acumulado (USD)",
+            data: acumulado,
             borderColor: ACCENT_MARGEN,
             borderWidth: 2.5,
-            borderDash: [5, 4],
-            tension: 0,
-            spanGaps: false,
-            pointRadius: (c) => (Number.isFinite(Number(c.dataset.data[c.dataIndex])) ? 5 : 0),
-            pointHoverRadius: (c) => (Number.isFinite(Number(c.dataset.data[c.dataIndex])) ? 6 : 0),
+            tension: 0.25,
+            pointRadius: 3,
+            pointHoverRadius: 5,
             pointBackgroundColor: "#ffffff",
             pointBorderColor: ACCENT_MARGEN,
             pointBorderWidth: 2,
@@ -283,17 +251,17 @@ export function MonitorResultadoMargenCard({
               padding: 14,
               generateLabels(chart: ChartInstance) {
                 return chart.data.datasets.map((ds, i) => {
-                  const isMargen = String(ds.label ?? "").includes("Margen");
+                  const isAcum = String(ds.label ?? "").includes("acumulado");
                   const isPromedio = String(ds.label ?? "").includes("Promedio");
                   return {
                     text: String(ds.label ?? ""),
-                    fillStyle: isMargen ? ACCENT_MARGEN : isPromedio ? ACCENT_PROMEDIO : ACCENT_POS,
-                    strokeStyle: isMargen ? ACCENT_MARGEN : isPromedio ? ACCENT_PROMEDIO : ACCENT_POS,
-                    lineWidth: isMargen || isPromedio ? 2 : 0,
-                    lineDash: isMargen ? [5, 4] : isPromedio ? [7, 5] : [],
+                    fillStyle: isAcum ? ACCENT_MARGEN : isPromedio ? ACCENT_PROMEDIO : ACCENT_POS,
+                    strokeStyle: isAcum ? ACCENT_MARGEN : isPromedio ? ACCENT_PROMEDIO : ACCENT_POS,
+                    lineWidth: isAcum || isPromedio ? 2 : 0,
+                    lineDash: isPromedio ? [7, 5] : [],
                     hidden: !chart.isDatasetVisible(i),
                     datasetIndex: i,
-                    pointStyle: isMargen || isPromedio ? "line" : "rect",
+                    pointStyle: isAcum || isPromedio ? "line" : "rect",
                   };
                 });
               },
@@ -305,13 +273,13 @@ export function MonitorResultadoMargenCard({
                 const item = items[0];
                 if (!item) return "";
                 const i = item.dataIndex;
-                const row = chartYearSeries[i];
+                const row = plotted[i];
                 return row ? `${row.label} · ${row.ym}` : "";
               },
               beforeBody(items) {
                 const i = items[0]?.dataIndex;
                 if (i == null) return [];
-                const row = chartYearSeries[i];
+                const row = plotted[i];
                 if (!row) return [];
                 return [
                   `Ingresos (cobros): ${formatSignedCurrency(row.ingresos, "in")}`,
@@ -319,20 +287,14 @@ export function MonitorResultadoMargenCard({
                   `Costos hosting: ${formatSignedCurrency(row.costosHosting, "out")}`,
                   `Ganancia por cambio: ${formatSignedCurrency(row.cambioUsd, "pnl")}`,
                   `Gastos (resto presupuesto): ${formatSignedCurrency(row.gastos, "out")}`,
+                  `Margen sobre ingresos: ${formatMargenPct(row.margenPct)}`,
                 ];
-              },
-              afterBody(items) {
-                const i = items[0]?.dataIndex;
-                if (i == null) return [];
-                const row = chartYearSeries[i];
-                if (!row) return [];
-                return [`Margen: ${formatMargenPct(row.margenPct)}`];
               },
               label(ctx) {
                 const v = ctx.parsed.y;
                 if (v == null || !Number.isFinite(v)) return "";
-                if (ctx.dataset.label?.includes("Margen")) {
-                  return `Margen: ${Number(v).toFixed(1)}%`;
+                if (ctx.dataset.label?.includes("acumulado")) {
+                  return `Acumulado: ${formatCurrency(Number(v))}`;
                 }
                 if (ctx.dataset.label?.includes("Promedio")) {
                   return `Promedio mensual: ${formatCurrency(Number(v))}`;
@@ -353,7 +315,7 @@ export function MonitorResultadoMargenCard({
             max: yMax,
             title: {
               display: true,
-              text: "Resultado neto (USD)",
+              text: "USD",
               font: { size: 10, weight: 600 },
               color: "#64748b",
             },
@@ -373,28 +335,6 @@ export function MonitorResultadoMargenCard({
             },
             border: { display: false },
           },
-          y1: {
-            position: "right",
-            min: y1Min,
-            max: y1Max,
-            title: {
-              display: true,
-              text: "Margen %",
-              font: { size: 10, weight: 600 },
-              color: ACCENT_MARGEN,
-            },
-            ticks: {
-              font: { size: 11 },
-              color: ACCENT_MARGEN,
-              callback(value) {
-                const n = Number(value);
-                if (!Number.isFinite(n)) return String(value);
-                return `${n.toFixed(0)}%`;
-              },
-            },
-            grid: { drawOnChartArea: false },
-            border: { display: false },
-          },
         },
       },
     });
@@ -403,7 +343,7 @@ export function MonitorResultadoMargenCard({
       chartRef.current?.destroy();
       chartRef.current = null;
     };
-  }, [chartDataKey, chartYearSeries, highlightMonthIndex, chartInsights.avgResultado]);
+  }, [chartDataKey, plotted, highlightMonthIndex, chartInsights.avgResultado]);
 
   const resultadoColor = kpi.resultadoUsd >= 0 ? ACCENT_POS : ACCENT_NEG;
   const margenColor =
@@ -471,7 +411,7 @@ export function MonitorResultadoMargenCard({
               {kpi.singleMonthMode
                 ? kpi.rangeTitle || "—"
                 : kpi.nMonthsWithData > 0
-                  ? `${kpi.nMonthsPositive} / 12`
+                  ? `${kpi.nMonthsPositive} / ${kpi.closedMonths}`
                   : "—"}
             </p>
           </div>
@@ -494,7 +434,7 @@ export function MonitorResultadoMargenCard({
 
       <div className="reportes-dash__chart">
         <p className="reportes-dash__chart-title">
-          Resultado mensual y margen ({kpi.chartRangeTitle})
+          Resultado mensual y acumulado ({kpi.chartRangeTitle})
         </p>
         <div
           className="d-flex flex-wrap gap-2 mb-2"
@@ -545,7 +485,7 @@ export function MonitorResultadoMargenCard({
         <div className="reportes-dash__canvas-wrap monitor-financiero-dash__canvas monitor-financiero-dash__canvas--resultado">
           <canvas
             ref={canvasRef}
-            aria-label="Resultado mensual en USD (barras) y margen porcentual (línea)"
+            aria-label="Resultado mensual en USD y resultado acumulado, mismo eje"
             role="img"
           />
         </div>

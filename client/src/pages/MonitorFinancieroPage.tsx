@@ -28,6 +28,7 @@ import { GastosPorProveedorListCard } from "../components/GastosPorProveedorList
 import { GastosPorMedioPagoListCard } from "../components/GastosPorMedioPagoListCard";
 import { CambioGananciasMensualAreaCard } from "../components/CambioGananciasMensualAreaCard";
 import { MonitorResultadoMargenCard } from "../components/MonitorResultadoMargenCard";
+import { MonitorCascadaFinanciera } from "../components/MonitorCascadaFinanciera";
 import "../styles/facturacion.css";
 import "../styles/reportes-dashboard.css";
 
@@ -135,6 +136,24 @@ function collectMonitorFinancieroYearOptions(
     if (y != null) s.add(y);
   }
   return [...s].sort((a, b) => b - a);
+}
+
+/** Une variantes del mismo rubro (RESTAURANT / RESTAURANTE) solo para el gráfico. */
+function normalizeRubroName(raw: string): string {
+  const t = String(raw ?? "").trim().replace(/\s+/g, " ");
+  const key = t
+    .toLocaleUpperCase("es")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (key === "RESTAURANT" || key === "RESTAURANTE" || key === "RESTAURANTES") return "Restaurante";
+  return t || "Sin rubro";
+}
+
+function collapseTopRubros(slices: { rubro: string; total: number }[], topN = 6): { rubro: string; total: number }[] {
+  if (slices.length <= topN + 1) return slices;
+  const head = slices.slice(0, topN);
+  const rest = slices.slice(topN).reduce((s, x) => s + x.total, 0);
+  return rest > 0.0005 ? [...head, { rubro: "Resto", total: rest }] : head;
 }
 
 function bucketMedio(g: ContabilidadGasto): "bank" | "stable" | "pesos" | "gs" | "other" {
@@ -298,13 +317,14 @@ export function MonitorFinancieroPage() {
   const gastosPorRubroSlices = useMemo(() => {
     const map = new Map<string, number>();
     for (const g of filteredItems) {
-      const rubro = rubroByProveedorId.get(g.proveedorId) ?? "Sin rubro";
+      const rubro = normalizeRubroName(rubroByProveedorId.get(g.proveedorId) ?? "Sin rubro");
       const v = Number.isFinite(g.monto) ? g.monto : 0;
       map.set(rubro, (map.get(rubro) ?? 0) + v);
     }
-    return [...map.entries()]
+    const ranked = [...map.entries()]
       .map(([rubro, total]) => ({ rubro, total }))
       .sort((a, b) => b.total - a.total);
+    return collapseTopRubros(ranked);
   }, [filteredItems, rubroByProveedorId]);
 
   const rubroTotalUsd = useMemo(
@@ -432,6 +452,7 @@ export function MonitorFinancieroPage() {
                 items={items}
                 hidePeriodSelectors
                 totalIngresosCombinedUsd={tripleIngresoKpi.totalCombined}
+                ingresoPromedioMensualUsd={tripleIngresoKpi.avgMonthlyCombined}
                 presupuestoFilter={{
                   year: filterYear,
                   mesYm: filterMesYm,
@@ -458,6 +479,20 @@ export function MonitorFinancieroPage() {
                   onYearChange: setFilterYear,
                   onMesYmChange: setFilterMesYm,
                 }}
+              />
+            </div>
+
+            <div className="mb-4">
+              <MonitorCascadaFinanciera
+                year={filterYear}
+                gastosItems={items}
+                operations={fxOperations}
+                hostingInvoices={invoicesHosting}
+                asicInvoices={invoicesAsic}
+                hostingSupplierNumbers={hostingSupplierNumbers}
+                hostingCostItems={hostingCostItems}
+                transferCommissionInvoices={transferCommissionInvoices}
+                mesYm={filterMesYm}
               />
             </div>
 
@@ -501,7 +536,15 @@ export function MonitorFinancieroPage() {
                   />
                 </div>
                 <div className="min-w-0">
-                  <GastosPorRubroDonut slices={gastosPorRubroSlices} totalUsd={rubroTotalUsd} />
+                  <GastosPorRubroDonut
+                    slices={gastosPorRubroSlices}
+                    totalUsd={rubroTotalUsd}
+                    subtitle={
+                      <>
+                        Los seis rubros de mayor gasto y el resto. Nombres equivalentes, como RESTAURANT y RESTAURANTE, se suman juntos.
+                      </>
+                    }
+                  />
                 </div>
               </div>
             </div>

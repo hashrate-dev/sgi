@@ -8,6 +8,7 @@ import {
   withAlphaHex,
 } from "../lib/chartMonthBarHighlight";
 import { formatCurrency, formatCurrencyNumber } from "../lib/formatCurrency";
+import { includedMonthEndIndex } from "../lib/monitorClosedMonths";
 
 function formatMonthShortEs(ym: string): string {
   const t = ym.trim().slice(0, 7);
@@ -148,6 +149,8 @@ export type MonitorGastosMensualCardProps = {
    * Sirve para el % gasto promedio / ingreso promedio mensual.
    */
   totalIngresosCombinedUsd?: number;
+  /** Promedio mensual de cobros ya calculado con los mismos meses cerrados que el panel de ingresos. */
+  ingresoPromedioMensualUsd?: number;
 };
 
 /**
@@ -159,6 +162,7 @@ export function MonitorGastosMensualCard({
   presupuestoFilter,
   hidePeriodSelectors,
   totalIngresosCombinedUsd,
+  ingresoPromedioMensualUsd,
 }: MonitorGastosMensualCardProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<ChartInstance | null>(null);
@@ -186,14 +190,19 @@ export function MonitorGastosMensualCard({
     return monthTotals;
   }, [items, year]);
 
-  /** Gráfico de evolución: siempre los 12 meses del año (independiente del filtro por mes). */
+  /** Gráfico: meses cerrados del año. El mes en curso entra solo si ya tiene gastos. */
   const chartYearSeries = useMemo(() => {
     const fullYearKeys = Array.from({ length: 12 }, (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`);
-    const labels = fullYearKeys.map((ym) => formatMonthAxisEs(ym));
-    const values = fullYearKeys.map((ym) => monthTotalsForYear.get(ym) ?? 0);
+    const movement = fullYearKeys.map((ym) => (monthTotalsForYear.get(ym) ?? 0) > 0.005);
+    const end = includedMonthEndIndex(year, movement);
+    const keys = end < 0 ? [] : fullYearKeys.slice(0, end + 1);
+    const labels = keys.map((ym) => formatMonthAxisEs(ym));
+    const values = keys.map((ym) => monthTotalsForYear.get(ym) ?? 0);
     const maxVal = values.length ? Math.max(...values, 0) : 0;
-    const chartRangeTitle = `${formatMonthAxisEs(fullYearKeys[0]!)} – ${formatMonthAxisEs(fullYearKeys[11]!)} · ${year}`;
-    return { labels, values, stackCap: maxVal, chartRangeTitle };
+    const avg = values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
+    const chartRangeTitle =
+      keys.length === 0 ? String(year) : `${formatMonthAxisEs(keys[0]!)} – ${formatMonthAxisEs(keys[keys.length - 1]!)} · ${year}`;
+    return { labels, values, stackCap: maxVal, chartRangeTitle, avg, omittedOpenMonth: keys.length < 12 && year === new Date().getFullYear() };
   }, [monthTotalsForYear, year]);
 
   const series = useMemo(() => {
@@ -209,14 +218,15 @@ export function MonitorGastosMensualCard({
       labels = keys.map((ym) => formatMonthShortEs(ym));
       values = keys.map((ym) => monthTotals.get(ym) ?? 0);
     } else {
-      keys = fullYearKeys;
-      labels = fullYearKeys.map((ym) => formatMonthAxisEs(ym));
-      values = fullYearKeys.map((ym) => monthTotals.get(ym) ?? 0);
+      const movement = fullYearKeys.map((ym) => (monthTotals.get(ym) ?? 0) > 0.005);
+      const end = includedMonthEndIndex(year, movement);
+      keys = end < 0 ? [] : fullYearKeys.slice(0, end + 1);
+      labels = keys.map((ym) => formatMonthAxisEs(ym));
+      values = keys.map((ym) => monthTotals.get(ym) ?? 0);
     }
     const total = values.reduce((a, b) => a + b, 0);
     const monthsWithData = values.filter((v) => v > 0.005).length;
-    const avg =
-      mesYm != null && mesYm !== "" ? total : values.length > 0 ? total / values.length : 0;
+    const avg = values.length > 0 ? total / values.length : 0;
     const maxVal = values.length ? Math.max(...values, 0) : 0;
     const bestIdx = values.length ? values.indexOf(maxVal) : -1;
     let pctVsPrev: number | null = null;
@@ -235,7 +245,7 @@ export function MonitorGastosMensualCard({
     } else if (values.length >= 2) {
       const last = values[values.length - 1]!;
       const prev = values[values.length - 2]!;
-      if (prev !== 0) pctVsPrev = ((last - prev) / prev) * 100;
+      if (Math.abs(prev) > 0.005) pctVsPrev = ((last - prev) / prev) * 100;
     }
     const rangeTitle =
       keys.length === 0
@@ -260,16 +270,23 @@ export function MonitorGastosMensualCard({
       rangeTitle,
       singleMonthMode: Boolean(mesYm != null && mesYm !== ""),
     };
-  }, [monthTotalsForYear, year, mesYm]);
+  }, [monthTotalsForYear, year, mesYm, items]);
 
-  /** Gasto promedio mensual vs ingreso promedio mensual (ingreso total del período / 12 si es año completo). */
+  /** Gasto promedio mensual vs ingreso promedio mensual (meses cerrados, sin el mes abierto en cero). */
   const pctGastoPromVsIngresoProm = useMemo(() => {
-    if (totalIngresosCombinedUsd == null || !Number.isFinite(totalIngresosCombinedUsd)) return null;
-    const ingresoPromMensual = series.singleMonthMode ? totalIngresosCombinedUsd : totalIngresosCombinedUsd / 12;
+    const ingresoPromMensual =
+      ingresoPromedioMensualUsd != null && Number.isFinite(ingresoPromedioMensualUsd)
+        ? ingresoPromedioMensualUsd
+        : totalIngresosCombinedUsd == null || !Number.isFinite(totalIngresosCombinedUsd)
+          ? null
+          : series.singleMonthMode
+            ? totalIngresosCombinedUsd
+            : totalIngresosCombinedUsd / Math.max(1, series.keys.length);
+    if (ingresoPromMensual == null) return null;
     if (!(ingresoPromMensual > 1e-9)) return null;
     const p = (series.avg / ingresoPromMensual) * 100;
     return Number.isFinite(p) ? p : null;
-  }, [totalIngresosCombinedUsd, series.avg, series.singleMonthMode]);
+  }, [totalIngresosCombinedUsd, ingresoPromedioMensualUsd, series.avg, series.singleMonthMode, series.keys.length]);
 
   const highlightMonthIndex = useMemo(
     () => chartMonthDataIndex(mesYm, year),
@@ -311,18 +328,16 @@ export function MonitorGastosMensualCard({
           },
           {
             type: "line",
-            label: "Tendencia",
-            data: vals,
+            label: "Promedio",
+            data: vals.map(() => chartYearSeries.avg),
             yAxisID: "y",
             stack: undefined,
             borderColor: "#7f1d1d",
-            borderWidth: 2.5,
-            tension: 0.35,
-            pointRadius: (c) => (Number(c.dataset.data[c.dataIndex]) > 0.005 ? 5 : 0),
-            pointHoverRadius: (c) => (Number(c.dataset.data[c.dataIndex]) > 0.005 ? 6 : 0),
-            pointBackgroundColor: "#ffffff",
-            pointBorderColor: "#7f1d1d",
-            pointBorderWidth: 2.5,
+            borderWidth: 2,
+            borderDash: [6, 4],
+            tension: 0,
+            pointRadius: 0,
+            pointHoverRadius: 0,
             fill: false,
             order: 10,
           },
@@ -450,14 +465,14 @@ export function MonitorGastosMensualCard({
             </p>
           </div>
           <div>
-            <p className="reportes-dash__kpi-cell-label">{series.singleMonthMode ? "Mes seleccionado" : "Mejor mes"}</p>
+            <p className="reportes-dash__kpi-cell-label">{series.singleMonthMode ? "Mes seleccionado" : "Mes de mayor gasto"}</p>
             <p className="reportes-dash__kpi-cell-value">
               {series.singleMonthMode
                 ? series.rangeTitle !== "Sin datos"
                   ? series.rangeTitle
                   : "—"
                 : series.nMonths
-                  ? formatCurrency(series.bestValue)
+                  ? `${series.bestLabel} · ${formatCurrency(series.bestValue)}`
                   : "—"}
             </p>
           </div>
@@ -485,6 +500,11 @@ export function MonitorGastosMensualCard({
         <p className="reportes-dash__chart-title">
           Evolución por mes de presupuesto ({chartYearSeries.chartRangeTitle}) — USD
         </p>
+        {chartYearSeries.omittedOpenMonth ? (
+          <p className="text-muted small mb-2" style={{ fontSize: "0.7rem", lineHeight: 1.35 }}>
+            El mes en curso no se grafica hasta que tenga gastos. El promedio divide solo los meses ya cerrados.
+          </p>
+        ) : null}
         {mesYm != null && mesYm !== "" ? (
           <p className="text-muted small mb-2 mb-0" style={{ fontSize: "0.7rem", lineHeight: 1.35 }}>
             Vista anual completa: el filtro de mes no acorta este gráfico; sigue aplicando a los importes de la izquierda y al resto del

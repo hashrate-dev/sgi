@@ -7,6 +7,7 @@ import {
   monthlyTripleIngresosArrays,
   type InvoiceMonthNetRow,
 } from "../lib/monitorTripleIngresoKpi";
+import { includedMonthEndIndex } from "../lib/monitorClosedMonths";
 import {
   barFillOpacityForMonthFilter,
   chartMonthDataIndex,
@@ -199,7 +200,7 @@ export function CambioGananciasMensualAreaCard({
   const setYear = presupuestoFilter.onYearChange;
   const onMesYmChange = presupuestoFilter.onMesYmChange;
 
-  const chartYearSeries = useMemo(
+  const chartYearSeriesFull = useMemo(
     () =>
       buildMonthlyTripleIngresoChartSeries(
         operations,
@@ -213,6 +214,33 @@ export function CambioGananciasMensualAreaCard({
       ),
     [operations, invoicesHosting, invoicesAsic, year, gastosItems, hostingSupplierNumbers, hostingCostItems, transferCommissionInvoices]
   );
+
+  const chartYearSeries = useMemo(() => {
+    const src = chartYearSeriesFull;
+    const movement = src.ingresos.map(
+      (v, i) => Math.abs(v) > 0.0005 || Math.abs(src.margen[i] ?? 0) > 0.0005 || Math.abs(src.cambio[i] ?? 0) > 0.0005
+    );
+    const end = includedMonthEndIndex(year, movement);
+    const n = end < 0 ? 0 : end + 1;
+    const cut = <T,>(a: T[]) => a.slice(0, n);
+    const labels = cut(src.labels);
+    const chartRangeTitle =
+      labels.length === 0 ? String(year) : `${labels[0]} – ${labels[labels.length - 1]} · ${year}`;
+    return {
+      ...src,
+      labels,
+      cambio: cut(src.cambio),
+      hosting: cut(src.hosting),
+      asic: cut(src.asic),
+      asicMargin: cut(src.asicMargin),
+      hostingMargin: cut(src.hostingMargin),
+      ingresos: cut(src.ingresos),
+      margen: cut(src.margen),
+      combined: cut(src.combined),
+      chartRangeTitle,
+      omittedOpenMonth: labels.length < 12 && year === new Date().getFullYear(),
+    };
+  }, [chartYearSeriesFull, year]);
 
   const triple = useMemo(
     () =>
@@ -293,7 +321,6 @@ export function CambioGananciasMensualAreaCard({
             type: "line",
             label: "Margen (cambio + ASIC + hosting)",
             data: chartYearSeries.margen,
-            yAxisID: "y1",
             borderColor: ACCENT_MARGEN,
             borderWidth: 2.5,
             tension: 0.35,
@@ -383,8 +410,9 @@ export function CambioGananciasMensualAreaCard({
           },
           y: {
             stacked: true,
-            beginAtZero: true,
-            suggestedMax: cap > 0 ? cap * 1.12 : 1,
+            beginAtZero: marginMin >= 0,
+            min: marginMin < 0 ? marginMin * 1.12 : undefined,
+            suggestedMax: Math.max(cap, marginMax, 0) > 0 ? Math.max(cap, marginMax) * 1.12 : 1,
             ticks: {
               font: { size: 11 },
               color: "#64748b",
@@ -396,24 +424,6 @@ export function CambioGananciasMensualAreaCard({
               },
             },
             grid: { color: "rgba(148, 163, 184, 0.22)" },
-            border: { display: false },
-          },
-          y1: {
-            position: "right",
-            beginAtZero: marginMin >= 0,
-            min: marginMin < 0 ? marginMin * 1.15 : 0,
-            suggestedMax: marginMax > 0 ? marginMax * 1.2 : 1,
-            ticks: {
-              font: { size: 11 },
-              color: ACCENT_MARGEN,
-              callback(value) {
-                const n = Number(value);
-                if (!Number.isFinite(n)) return String(value);
-                if (Math.abs(n) >= 1000) return `${formatCurrencyNumber(n / 1000)}k`;
-                return formatCurrencyNumber(n);
-              },
-            },
-            grid: { drawOnChartArea: false },
             border: { display: false },
           },
         },
@@ -569,6 +579,11 @@ export function CambioGananciasMensualAreaCard({
         <p className="reportes-dash__chart-title">
           Evolución mensual — Ingresos (Hosting + ASIC) y margen ({chartYearSeries.chartRangeTitle}) — USD
         </p>
+        {chartYearSeries.omittedOpenMonth ? (
+          <p className="text-muted small mb-2" style={{ fontSize: "0.7rem", lineHeight: 1.35 }}>
+            El mes en curso no se grafica hasta que tenga cobros o margen. Cobros y margen comparten el mismo eje.
+          </p>
+        ) : null}
         <div className="reportes-dash__canvas-wrap monitor-financiero-dash__canvas monitor-financiero-dash__canvas--combo">
           <canvas
             ref={canvasRef}
