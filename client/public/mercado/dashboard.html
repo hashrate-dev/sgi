@@ -2631,7 +2631,7 @@ $("sec-desk").addEventListener("click", e=>{ const b=e.target.closest("[data-coi
 
 /* ================= PESTAÑAS ================= */
 const TABS={
-  resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins","sec-pf-chart"],intro:""},
+  resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins"],intro:""},
   operar:{n:"Operar",ids:["sec-desk"],intro:"Qué haría la mesa ahora en cada plazo, con las 12 monedas que ya calcula este monitor. El número es el mismo tipo de score del pulso (−100 a +100)."},
   cartera:{n:"Mi cartera",ids:["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"],intro:"Cargá tus compras y ventas: calcula solo tu precio promedio, tu ganancia o pérdida y cuánto comprar para promediar. Cada usuario tiene su propia cartera."},
   ciclo:{n:"Ciclo Bitcoin",ids:["sec-cyc","sec-cyc-proj","sec-cyc-chart","sec-cyc-read","sec-cyc-table"],intro:"En qué etapa del ciclo de 4 años estamos: días desde el halving, días de bear market, cuánto falta para el próximo halving y el próximo bull market."},
@@ -2659,7 +2659,7 @@ function showTab(k,user){
   $("tab-intro").textContent=TABS[k].intro; $("tab-intro").hidden=!TABS[k].intro;
   if(!TABDONE.has(k)){ TABDONE.add(k); if(TABINIT[k]) TABINIT[k](); }
   // los gráficos propios se redibujan al tamaño visible
-  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen"){ renderMap(); if(PF.acc) pfRenderCharts(); } if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true);
+  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen") renderMap(); if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true);
     if(k==="operar"&&TABDONE.has("operar")){ const stale=COINS.some(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3); if(stale) loadDesk(); else renderDesk(); } },30);
   if(user) window.scrollTo({top:0});
 }
@@ -2728,7 +2728,7 @@ async function selectCoin(c){
     if(curTab==="derivados") loadDeriv();
     if(curTab==="etf") loadTreasury();
   });
-  let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ renderAlts(); loadDeriv(); loadFng(); renderMap(); if(curTab==="ciclo"&&S.cyc) renderCycle(); if((curTab==="cartera"||curTab==="resumen")&&PF.acc) pfRenderCharts(); },300); });
+  let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ renderAlts(); loadDeriv(); loadFng(); renderMap(); if(curTab==="ciclo"&&S.cyc) renderCycle(); if(curTab==="cartera"&&PF.acc) pfRenderCharts(); },300); });
 })();
 </script>
 </body>
