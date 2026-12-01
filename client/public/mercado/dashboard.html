@@ -102,7 +102,8 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:
 .pf-io summary{cursor:pointer;font:600 13px var(--f-display);color:#cdd7e4}
 .pf-io textarea{width:100%;background:rgba(0,0,0,.3);color:var(--fg);border:1px solid var(--line2);border-radius:10px;padding:9px;font:12px var(--f-mono);margin:8px 0;resize:vertical}
 .pf-io label.btn{display:inline-flex;align-items:center}
-#sec-pf-chart{display:flex;flex-direction:column;min-height:560px}
+#sec-pf-chart{display:flex;flex-direction:column;min-height:560px;width:100%}
+#sec-pf-chart[hidden]{display:none !important}
 #sec-pf-chart > h2,#sec-pf-chart > .legend{flex:none}
 .pf-chart{flex:1 1 auto;min-height:460px}
 .pf-chart svg{display:block;width:100%;height:auto}
@@ -559,7 +560,7 @@ footer{border-top:1px solid var(--line);padding-top:14px}
       <div class="pf-msg" id="pf-io-msg" role="status"></div>
     </details>
   </section>
-  <section class="card c8" id="sec-pf-chart">
+  <section class="card c12" id="sec-pf-chart">
     <h2>Tu precio promedio contra el precio de mercado <span class="tag" id="pf-chart-tag">BTC · diario</span></h2>
     <div id="pf-chart" class="pf-chart"><div class="sub" style="padding:40px 0;text-align:center">Cargá operaciones para ver el gráfico.</div></div>
     <div class="legend" style="margin-top:10px">
@@ -2630,7 +2631,7 @@ $("sec-desk").addEventListener("click", e=>{ const b=e.target.closest("[data-coi
 
 /* ================= PESTAÑAS ================= */
 const TABS={
-  resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins"],intro:""},
+  resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins","sec-pf-chart"],intro:""},
   operar:{n:"Operar",ids:["sec-desk"],intro:"Qué haría la mesa ahora en cada plazo, con las 12 monedas que ya calcula este monitor. El número es el mismo tipo de score del pulso (−100 a +100)."},
   cartera:{n:"Mi cartera",ids:["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"],intro:"Cargá tus compras y ventas: calcula solo tu precio promedio, tu ganancia o pérdida y cuánto comprar para promediar. Cada usuario tiene su propia cartera."},
   ciclo:{n:"Ciclo Bitcoin",ids:["sec-cyc","sec-cyc-proj","sec-cyc-chart","sec-cyc-read","sec-cyc-table"],intro:"En qué etapa del ciclo de 4 años estamos: días desde el halving, días de bear market, cuánto falta para el próximo halving y el próximo bull market."},
@@ -2658,7 +2659,7 @@ function showTab(k,user){
   $("tab-intro").textContent=TABS[k].intro; $("tab-intro").hidden=!TABS[k].intro;
   if(!TABDONE.has(k)){ TABDONE.add(k); if(TABINIT[k]) TABINIT[k](); }
   // los gráficos propios se redibujan al tamaño visible
-  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen") renderMap(); if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true);
+  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen"){ renderMap(); if(PF.acc) pfRenderCharts(); } if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true);
     if(k==="operar"&&TABDONE.has("operar")){ const stale=COINS.some(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3); if(stale) loadDesk(); else renderDesk(); } },30);
   if(user) window.scrollTo({top:0});
 }
@@ -2727,7 +2728,7 @@ async function selectCoin(c){
     if(curTab==="derivados") loadDeriv();
     if(curTab==="etf") loadTreasury();
   });
-  let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ renderAlts(); loadDeriv(); loadFng(); renderMap(); if(curTab==="ciclo"&&S.cyc) renderCycle(); if(curTab==="cartera"&&PF.acc) pfRenderCharts(); },300); });
+  let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ renderAlts(); loadDeriv(); loadFng(); renderMap(); if(curTab==="ciclo"&&S.cyc) renderCycle(); if((curTab==="cartera"||curTab==="resumen")&&PF.acc) pfRenderCharts(); },300); });
 })();
 </script>
 </body>
