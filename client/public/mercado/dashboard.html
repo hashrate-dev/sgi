@@ -407,9 +407,34 @@ footer{border-top:1px solid var(--line);padding-top:14px}
 .desk-top h2{margin-bottom:6px}
 #desk-meta{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #desk-meta span{font:600 11px var(--f-mono);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:4px 10px;background:rgba(0,0,0,.22)}
-.desk-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px;align-items:stretch}
-@media (max-width:1280px){.desk-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media (max-width:720px){.desk-grid{grid-template-columns:1fr}#desk-meta{text-align:left}}
+.desk-grid{display:grid;gap:12px;align-items:stretch}
+.desk-grid--2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.desk-grid--3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.desk-group{margin-top:16px}
+.desk-group:first-child{margin-top:0}
+.desk-group .desk-rank-h{margin-top:0}
+@media (max-width:1100px){.desk-grid--2,.desk-grid--3{grid-template-columns:1fr}}
+@media (max-width:720px){#desk-meta{text-align:left}}
+.pred{margin-top:8px}
+.pred-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media (max-width:1100px){.pred-grid{grid-template-columns:1fr}}
+.pred-card{min-width:0;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--line);border-top:3px solid var(--line2)}
+.pred-card.up{border-top-color:var(--up)} .pred-card.warn{border-top-color:var(--warn)} .pred-card.down{border-top-color:var(--down)} .pred-card.muted{border-top-color:var(--line2)}
+.pred-card .hz{font:700 11px var(--f-display);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.pred-card .when{font-size:11.5px;color:var(--dim);margin-top:3px}
+.pred-card .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
+.pred-card .sc{font:700 16px/1 var(--f-mono);padding:7px 8px;border-radius:10px;background:rgba(0,0,0,.28);border:1px solid var(--line);flex:none}
+.pred-card .sc.up{color:#9dffc8} .pred-card .sc.down{color:#ffb4b1} .pred-card .sc.warn{color:#f0d78c}
+.pred-card .big{font:800 22px/1.1 var(--f-display);letter-spacing:-.02em;margin:12px 0 4px}
+.pred-card .say{font-size:13px;line-height:1.45;color:#cdd7e4;margin:0}
+.pred-card .band{margin-top:10px;font-size:12.5px;line-height:1.45;color:var(--muted)}
+.pred-card .coins{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px;font:600 11px var(--f-display);letter-spacing:.06em;text-transform:uppercase;color:var(--dim)}
+.pred-card .coins button{display:inline-flex;align-items:center;gap:4px;width:auto;background:rgba(0,0,0,.22);border:1px solid var(--line);border-radius:99px;padding:3px 8px;color:var(--accent);font:700 12px var(--f-display);letter-spacing:0;text-transform:none;cursor:pointer}
+.pred-card .coins button b{color:var(--fg);font:600 12px var(--f-mono);font-weight:600}
+.pred-card .coins button:hover{color:var(--fg)}
+.pred-card .src{margin-top:8px;font-size:11.5px;color:var(--dim);line-height:1.4}
+.pred-bits{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.pred-bits span{font:600 11px var(--f-mono);color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:3px 8px;background:rgba(0,0,0,.22)}
 .desk-card{display:flex;flex-direction:column;min-width:0;padding:14px 14px 12px;border-radius:16px;background:linear-gradient(180deg,rgba(255,255,255,.045),rgba(255,255,255,.012));border:1px solid var(--line);border-top:3px solid var(--line2);overflow:hidden}
 .desk-card.up{border-top-color:var(--up)} .desk-card.warn{border-top-color:var(--warn)} .desk-card.down{border-top-color:var(--down)} .desk-card.muted{border-top-color:var(--line2)}
 .desk-card .hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}
@@ -436,6 +461,7 @@ footer{border-top:1px solid var(--line);padding-top:14px}
 .desk-rank-h span{font:500 12px var(--f-body);letter-spacing:0;text-transform:none;color:var(--dim)}
 .desk-t{width:100%;border-collapse:collapse;font-size:12.5px}
 .desk-t th{text-align:right;font-weight:600;color:var(--muted);font:600 10px var(--f-display);letter-spacing:.08em;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--line2)}
+.desk-t th.grp{text-align:center;color:var(--dim);letter-spacing:.12em;border-bottom:0;padding-bottom:0}
 .desk-t th:first-child,.desk-t td:first-child{text-align:left}
 .desk-t th.px,.desk-t td.px{text-align:right;white-space:nowrap}
 .desk-t td.px{font:600 14px/1 var(--f-mono);color:#e8eef6;font-variant-numeric:tabular-nums}
@@ -497,12 +523,17 @@ footer{border-top:1px solid var(--line);padding-top:14px}
     <div class="desk-top">
       <div>
         <h2>Mesa de operación <span class="tag">no es una orden</span></h2>
-        <p class="hint" style="margin:0;max-width:92ch">Scalping, día, corto, mediano y largo, con EMA, RSI, MACD, Bollinger, ATR, funding y Fear &amp; Greed. Si el dato cambia, cambia el aviso.</p>
+        <p class="hint" style="margin:0;max-width:92ch">Primero la lectura de ahora, después la tendencia y, abajo, la estadística predictiva. Todo sale de EMA, RSI, MACD, Bollinger, ATR, funding y Fear &amp; Greed. Si el dato cambia, cambia el aviso.</p>
       </div>
       <div id="desk-meta"><span>Leyendo velas…</span></div>
     </div>
-    <div class="desk-grid" id="desk-board"></div>
-    <div class="desk-rank-h">Ranking <span>−100 a +100 · el clic deja la moneda en Análisis</span></div>
+    <div id="desk-board"></div>
+    <div class="pred" id="desk-pred" hidden>
+      <div class="desk-rank-h">Predictiva <span>corto, mediano y largo · la foto de ahora, no un precio futuro</span></div>
+      <div class="pred-grid" id="pred-board"></div>
+      <p class="hint" style="margin:10px 0 0">La banda usa el ATR, el rango de 30 días o la media larga que ya calculó esta mesa. No es un objetivo ni una probabilidad de acierto.</p>
+    </div>
+    <div class="desk-rank-h">Ranking <span>−100 a +100 · cada columna es un plazo · el clic deja la moneda en Análisis</span></div>
     <div style="overflow-x:auto"><table class="desk-t" id="desk-rank"></table></div>
     <p class="hint" style="margin:10px 0 0">NVIDIA, Tesla, Nasdaq, S&amp;P y el dólar no entran en este ranking: esta mesa no les calcula EMA, RSI ni MACD. Esas lecturas siguen en Acciones y macro. El clic en una moneda la deja elegida para Análisis.</p>
   </section>
@@ -2550,13 +2581,100 @@ function deskLevelRows(r){
   }else out.push(row("Para cambiar",esc(r.kill),true));
   return out.join("");
 }
+const PRED_HZ=[
+  {id:"corto", name:"Corto plazo", when:"Horas a dos semanas", src:["scalp","day","short"], srcLabel:"Promedio de scalping, diario y corto plazo", tools:"EMA 4H y diaria · RSI · MACD · Bollinger · ATR · funding", band:"atr"},
+  {id:"mediano", name:"Mediano plazo", when:"Semanas a unos meses", src:["short","mid"], srcLabel:"Promedio de corto y mediano plazo", tools:"EMA50 · EMA200 · RSI semanal · Mayer · Fear & Greed", band:"range30"},
+  {id:"largo", name:"Largo plazo", when:"Meses", src:["mid","long"], srcLabel:"Promedio de mediano y largo plazo", tools:"Mayer · media de 200 semanas · EMA200 · Pi Cycle · Fear & Greed", band:"cycle"},
+];
+function predRead(score){
+  if(score>=25) return {t:"Alcista", tone:"up", say:"En este plazo los indicadores pesan más del lado comprador."};
+  if(score>=8) return {t:"Leve alza", tone:"warn", say:"Hay más señales de compra que de venta, sin margen para perseguir el precio."};
+  if(score>-8) return {t:"Neutral", tone:"muted", say:"Las herramientas se compensan. No hay ventaja clara en este plazo."};
+  if(score>-25) return {t:"Leve baja", tone:"warn", say:"Pesan más las señales de cautela que las de compra."};
+  return {t:"Bajista", tone:"down", say:"En este plazo los indicadores pesan del lado vendedor."};
+}
+function predMedian(xs){
+  if(!xs.length) return null;
+  const a=xs.slice().sort((x,y)=>x-y);
+  const m=Math.floor(a.length/2);
+  return a.length%2 ? a[m] : (a[m-1]+a[m])/2;
+}
+function predBand(kind){
+  const t=S.tech.BTC; if(!t) return "Sin velas de Bitcoin para armar la banda.";
+  const p=S.px.BTC||t.price;
+  if(!(p>0)) return "Sin precio de Bitcoin para armar la banda.";
+  if(kind==="atr"){
+    const bits=[];
+    if(t.A) bits.push(`Banda de 1 ATR diario: $${fmtP(p-t.A)} a $${fmtP(p+t.A)} (${fmtN(t.atrPct,1)}% de oscilación típica de un día).`);
+    if(t.e20) bits.push(`La EMA20 diaria está en $${fmtP(t.e20)} (${fmtPct((p/t.e20-1)*100,1)}).`);
+    return bits.join(" ") || "Sin ATR diario para esta banda.";
+  }
+  if(kind==="range30"){
+    const bits=[];
+    if(t.lo30 && t.hi30) bits.push(`Rango realizado de 30 días: $${fmtP(t.lo30)} a $${fmtP(t.hi30)}.`);
+    if(t.e50) bits.push(`EMA50 $${fmtP(t.e50)} (${fmtPct((p/t.e50-1)*100,1)}).`);
+    if(t.e200) bits.push(`EMA200 $${fmtP(t.e200)} (${fmtPct((p/t.e200-1)*100,1)}).`);
+    return bits.join(" ") || "Sin rango de 30 días para esta banda.";
+  }
+  const bits=[];
+  if(t.nD>=200 && t.mayer!=null) bits.push(`Mayer ${fmtN(t.mayer,2)} (precio dividido la media de 200 días).`);
+  if(t.w200) bits.push(`Media de 200 semanas $${fmtP(t.w200)} (${fmtPct((p/t.w200-1)*100,1)}).`);
+  if(t.dd!=null) bits.push(`Distancia al máximo: ${fmtPct(t.dd,0)}.`);
+  if(t.s111 && t.s350){ const pi=t.s111/(2*t.s350); bits.push(`Pi Cycle al ${fmtN(pi*100,0)}% de la señal de techo.`); }
+  return bits.join(" ") || "Sin historia larga suficiente para esta banda.";
+}
+function renderPred(grid, ready){
+  const box=$("desk-pred"), board=$("pred-board");
+  if(!box || !board) return;
+  const avg=(ids,c)=>{
+    const xs=ids.map(id=>grid[id]&&grid[id][c]).filter(Boolean);
+    return xs.length ? xs.reduce((s,x)=>s+x.score,0)/xs.length : null;
+  };
+  const names=xs=>xs.length ? xs.slice(0,4).map(x=>`<button type="button" data-coin="${x.c}">${x.c} <b>${x.s>0?"+":""}${Math.round(x.s)}</b></button>`).join("") : "<span>ninguna</span>";
+  board.innerHTML=PRED_HZ.map(h=>{
+    const rows=ready.map(c=>({c, s:avg(h.src,c)})).filter(x=>x.s!=null).sort((a,b)=>b.s-a.s);
+    if(!rows.length) return "";
+    const btc=avg(h.src,"BTC");
+    const headline=btc!=null ? btc : predMedian(rows.map(x=>x.s));
+    const read=predRead(headline);
+    const up=rows.filter(x=>x.s>=15), down=rows.filter(x=>x.s<=-15);
+    const med=predMedian(rows.map(x=>x.s));
+    const half=Math.ceil(rows.length/2);
+    let agree="El universo está repartido: no hay un lado dominante.";
+    if(btc!=null && btc>=8 && up.length>=half) agree="Bitcoin y la mayoría de las monedas apuntan al mismo lado.";
+    else if(btc!=null && btc<=-8 && down.length>=half) agree="Bitcoin y la mayoría de las monedas apuntan al mismo lado.";
+    else if(btc!=null && ((btc>=8 && down.length>up.length) || (btc<=-8 && up.length>down.length))) agree="Bitcoin y el resto del universo no coinciden en este plazo.";
+    const sc=`${Math.round(headline)>0?"+":""}${Math.round(headline)}`;
+    const who=btc!=null ? "BTC" : "mediana";
+    return `<article class="pred-card ${read.tone}">
+      <div class="hd"><div><div class="hz">${esc(h.name)}</div><div class="when">${esc(h.when)}</div></div><div class="sc ${read.tone}" title="Score de ${who}">${sc}</div></div>
+      <div class="big">${esc(read.t)} <span style="font:600 13px var(--f-body);color:var(--dim)">${who}</span></div>
+      <p class="say">${esc(read.say)} ${esc(agree)}</p>
+      <div class="pred-bits">
+        <span>BTC ${btc==null?"—":(Math.round(btc)>0?"+":"")+Math.round(btc)}</span>
+        <span>Mediana ${med==null?"—":(Math.round(med)>0?"+":"")+Math.round(med)}</span>
+        <span>${up.length} de ${rows.length} ≥ +15</span>
+        <span>${down.length} de ${rows.length} ≤ −15</span>
+      </div>
+      <p class="band">${esc(predBand(h.band))}</p>
+      <div class="coins">Al alza ${names(up)}</div>
+      <div class="coins">En cautela ${names(down.slice().sort((a,b)=>a.s-b.s))}</div>
+      <div class="src">${esc(h.srcLabel)}. ${esc(h.tools)}.</div>
+    </article>`;
+  }).join("");
+  box.hidden=!board.innerHTML;
+}
 function renderDesk(){
   const board=$("desk-board"), rank=$("desk-rank"), meta=$("desk-meta");
   if(!board) return;
   const ready=COINS.filter(c=>S.tech[c]);
-  if(!ready.length){ board.innerHTML='<div class="sub">Leyendo velas diarias, semanales y de 4 horas en Binance…</div>'; return; }
+  if(!ready.length){
+    board.innerHTML='<div class="sub">Leyendo velas diarias, semanales y de 4 horas en Binance…</div>';
+    const pred=$("desk-pred"); if(pred) pred.hidden=true;
+    return;
+  }
   const grid={}; DESK_HZ.forEach(h=>{ grid[h.id]={}; ready.forEach(c=>{ const r=deskEval(c,h.id); if(r) grid[h.id][c]=r; }); });
-  board.innerHTML=DESK_HZ.map(h=>{
+  const cards=list=>list.map(h=>{
     const rows=Object.values(grid[h.id]);
     const best=deskPick(rows); if(!best) return "";
     const worst=rows.slice().sort((a,b)=>a.score-b.score)[0];
@@ -2578,6 +2696,10 @@ function renderDesk(){
       <div class="lv">${deskLevelRows(best)}</div>
     </article>`;
   }).join("");
+  const nowHz=DESK_HZ.filter(h=>h.id==="scalp"||h.id==="day");
+  const trendHz=DESK_HZ.filter(h=>h.id==="short"||h.id==="mid"||h.id==="long");
+  board.innerHTML=`<div class="desk-group"><div class="desk-rank-h">Ahora <span>scalping y la sesión de hoy</span></div><div class="desk-grid desk-grid--2">${cards(nowHz)}</div></div><div class="desk-group"><div class="desk-rank-h">Tendencia <span>corto, mediano y largo plazo</span></div><div class="desk-grid desk-grid--3">${cards(trendHz)}</div></div>`;
+  renderPred(grid, ready);
   const mean=c=>{ const xs=DESK_HZ.map(h=>grid[h.id][c]).filter(Boolean); return xs.length?xs.reduce((s,x)=>s+x.score,0)/xs.length:-999; };
   const order=ready.slice().sort((a,b)=>mean(b)-mean(a));
   const cell=v=>{
@@ -2588,7 +2710,7 @@ function renderDesk(){
     const left=v>=0?50:50-width;
     return `<span class="bar"><span class="track" aria-hidden="true"><span class="fill" style="left:${left}%;width:${width}%;background:${color}"></span></span><b class="n ${cls}">${v>0?"+":""}${v}</b></span>`;
   };
-  rank.innerHTML=`<thead><tr><th>Moneda</th><th class="px">Precio</th>${DESK_HZ.map(h=>`<th>${esc(h.name)}</th>`).join("")}</tr></thead><tbody>${
+  rank.innerHTML=`<thead><tr><th></th><th class="px"></th><th class="grp" colspan="2">Ahora</th><th class="grp" colspan="3">Tendencia</th></tr><tr><th>Moneda</th><th class="px">Precio</th>${DESK_HZ.map(h=>`<th>${esc(h.name)}</th>`).join("")}</tr></thead><tbody>${
     order.map(c=>{ const hot=c===order[0];
       const px=S.px[c]||(S.tech[c]&&S.tech[c].price);
       return `<tr class="${hot?"best":""}"><td><button type="button" data-coin="${c}" title="Dejar ${c} elegida en Análisis">${c}</button></td><td class="px">${px?"$"+fmtP(px):"—"}</td>${DESK_HZ.map(h=>`<td>${cell(grid[h.id][c]&&grid[h.id][c].score)}</td>`).join("")}</tr>`;
@@ -2619,7 +2741,10 @@ async function loadDesk(){
   if(deskLoading) return;
   deskLoading=true;
   const board=$("desk-board");
-  if(board && !S.tech.BTC) board.innerHTML='<div class="sub">Leyendo velas diarias, semanales y de 4 horas en Binance…</div>';
+  if(board && !S.tech.BTC){
+    board.innerHTML='<div class="sub">Leyendo velas diarias, semanales y de 4 horas en Binance…</div>';
+    const pred=$("desk-pred"); if(pred) pred.hidden=true;
+  }
   try{
     const stale=COINS.filter(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3);
     await deskPool(stale, 3, c=>loadTech(c));
@@ -2632,7 +2757,7 @@ $("sec-desk").addEventListener("click", e=>{ const b=e.target.closest("[data-coi
 /* ================= PESTAÑAS ================= */
 const TABS={
   resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins"],intro:""},
-  operar:{n:"Operar",ids:["sec-desk"],intro:"Qué haría la mesa ahora en cada plazo, con las 12 monedas que ya calcula este monitor. El número es el mismo tipo de score del pulso (−100 a +100)."},
+  operar:{n:"Operar",ids:["sec-desk"],intro:"Qué haría la mesa ahora, cómo está la tendencia y qué dice la estadística de corto, mediano y largo. El número es el mismo score del pulso (−100 a +100). No es una orden."},
   cartera:{n:"Mi cartera",ids:["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"],intro:"Cargá tus compras y ventas: calcula solo tu precio promedio, tu ganancia o pérdida y cuánto comprar para promediar. Cada usuario tiene su propia cartera."},
   ciclo:{n:"Ciclo Bitcoin",ids:["sec-cyc","sec-cyc-proj","sec-cyc-chart","sec-cyc-read","sec-cyc-table"],intro:"En qué etapa del ciclo de 4 años estamos: días desde el halving, días de bear market, cuánto falta para el próximo halving y el próximo bull market."},
   etf:{n:"ETF e instituciones",ids:["sec-etf-all","sec-etf-funds","sec-treas"],intro:"Quién compra y quién vende: los flujos de cada ETF de Bitcoin y altcoins (BlackRock, Fidelity, Grayscale, ARK y el resto) y las empresas que acumulan BTC y ETH en su tesorería."},
