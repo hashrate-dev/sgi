@@ -1440,15 +1440,23 @@ function drawMacro(){
 }
 
 /* ================= ALERTS ================= */
-let ALERTS=store.get("mtc-alerts",[]);
+let DASH_ACC="";
+let ALERTS=[];
+function dashKey(base){ return DASH_ACC ? base+"-"+DASH_ACC : ""; }
+function saveAlerts(){ const k=dashKey("mtc-alerts"); if(k) store.set(k, ALERTS); }
+function loadAccountLocal(){
+  ALERTS=DASH_ACC ? store.get(dashKey("mtc-alerts"), []) : [];
+  radarPrev=new Set(DASH_ACC ? store.get(dashKey("mtc-radar-active"), []) : []);
+  renderAlerts();
+}
 function renderAlerts(){ $("al-list").innerHTML=ALERTS.length? ALERTS.map((a,i)=>`<div><span>${esc(a.c)} ${a.dir==="above"?"↑ arriba de":"↓ abajo de"} $${fmtP(a.px)}</span><button data-i="${i}" aria-label="Borrar alerta">✕</button></div>`).join("") : '<div class="muted" style="border:0;background:none">Sin alertas activas.</div>'; }
-$("al-list").addEventListener("click",e=>{ const b=e.target.closest("button[data-i]"); if(!b) return; ALERTS.splice(+b.dataset.i,1); store.set("mtc-alerts",ALERTS); renderAlerts(); });
-$("al-add").addEventListener("click",()=>{ const px=parseFloat($("al-px").value); if(!isFinite(px)) { $("al-px").focus(); return; }
-  ALERTS.push({c:$("al-sym").value,dir:$("al-dir").value,px}); store.set("mtc-alerts",ALERTS); renderAlerts(); $("al-px").value="";
+$("al-list").addEventListener("click",e=>{ const b=e.target.closest("button[data-i]"); if(!b) return; if(!DASH_ACC) return; ALERTS.splice(+b.dataset.i,1); saveAlerts(); renderAlerts(); });
+$("al-add").addEventListener("click",()=>{ if(!DASH_ACC) return; const px=parseFloat($("al-px").value); if(!isFinite(px)) { $("al-px").focus(); return; }
+  ALERTS.push({c:$("al-sym").value,dir:$("al-dir").value,px}); saveAlerts(); renderAlerts(); $("al-px").value="";
   try{ if("Notification" in window && Notification.permission==="default") Notification.requestPermission(); }catch(e){} });
 $("al-sym").addEventListener("change",()=>{ const p=S.px[$("al-sym").value]; if(p) $("al-px").placeholder=fmtP(p); });
 function beep(){ try{ const a=new (window.AudioContext||window.webkitAudioContext)(); [0,.18,.36].forEach(t=>{ const o=a.createOscillator(), g=a.createGain(); o.frequency.value=880; o.connect(g); g.connect(a.destination); g.gain.setValueAtTime(.15,a.currentTime+t); g.gain.exponentialRampToValueAtTime(.001,a.currentTime+t+.15); o.start(a.currentTime+t); o.stop(a.currentTime+t+.16); }); }catch(e){} }
-function checkAlerts(c,p){ let hit=false; ALERTS=ALERTS.filter(a=>{ if(a.c!==c) return true; const ok= a.dir==="above"? p>=a.px : p<=a.px; if(ok){ hit=true; notify(`${c} ${a.dir==="above"?"superó":"perforó"} $${fmtP(a.px)}`, `Precio actual $${fmtP(p)}`); } return !ok; }); if(hit){ store.set("mtc-alerts",ALERTS); renderAlerts(); } }
+function checkAlerts(c,p){ if(!DASH_ACC) return; let hit=false; ALERTS=ALERTS.filter(a=>{ if(a.c!==c) return true; const ok= a.dir==="above"? p>=a.px : p<=a.px; if(ok){ hit=true; notify(`${c} ${a.dir==="above"?"superó":"perforó"} $${fmtP(a.px)}`, `Precio actual $${fmtP(p)}`); } return !ok; }); if(hit){ saveAlerts(); renderAlerts(); } }
 function notify(t,b){ beep(); try{ if(Notification.permission==="granted") new Notification(t,{body:b}); }catch(e){}
   const d=document.createElement("div"); d.className="toast"; d.innerHTML=`<b>${esc(t)}</b><div class="sub">${esc(b)}</div>`; document.body.appendChild(d); setTimeout(()=>d.remove(),9000); }
 
@@ -1535,7 +1543,7 @@ function radarBacktest(){
     out[s.id]={cnt, hit:cnt?hit/cnt*100:null, avg:cnt?sum/cnt*100:null, days:n-281, sig}; });
   return out;
 }
-let radarPrev=new Set(store.get("mtc-radar-active",[])), radarLast=0;
+let radarPrev=new Set(), radarLast=0;
 function renderRadar(force){
   const now=Date.now(); if(!force && now-radarLast<3000) return; radarLast=now;
   const c=radarCtx(); if(!c) return;
@@ -1570,11 +1578,11 @@ function renderRadar(force){
   try{ renderHero(c,res); }catch(e){ console.warn("hero",e); }
   S.lastRadar={c,res}; try{ if(!mapHover) renderMap(); }catch(e){ console.warn("map",e); }
   // avisos al activarse un setup
-  const actIds=res.filter(r=>r.st==="on").map(r=>r.s.id); const log=store.get("mtc-radar-log",[]); let changed=false;
+  const actIds=res.filter(r=>r.st==="on").map(r=>r.s.id); const log=DASH_ACC?store.get(dashKey("mtc-radar-log"),[]):[]; let changed=false;
   actIds.forEach(id=>{ if(!radarPrev.has(id)){ const s=SETUPS.find(x=>x.id===id); log.unshift({t:now,id,side:s.side,name:s.name,p:c.p}); changed=true;
     notify(`${s.side==="buy"?"🟢 COMPRA":"🔴 VENTA"} BTC · ${s.name}`, `Precio $${fmtP(c.p)}. Revisá el plan en el Radar.`); } });
-  radarPrev=new Set(actIds); store.set("mtc-radar-active",actIds);
-  if(changed) store.set("mtc-radar-log",log.slice(0,60));
+  radarPrev=new Set(actIds); if(DASH_ACC) store.set(dashKey("mtc-radar-active"),actIds);
+  if(changed && DASH_ACC) store.set(dashKey("mtc-radar-log"),log.slice(0,60));
   $("rlog").innerHTML= log.length? log.slice(0,30).map(x=>`<div><span class="muted">${new Date(x.t).toLocaleString("es-AR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</span><span class="${x.side==="buy"?"up":"down"}">${x.side==="buy"?"COMPRA":"VENTA"}</span><span>${esc(x.name)}</span><span>$${fmtP(x.p)}</span></div>`).join("") : '<div class="muted" style="border:0">Todavía no hubo avisos. Quedan registrados acá cuando un setup se activa.</div>';
 }
 async function loadFutBTC(){
@@ -1998,44 +2006,58 @@ async function initCycle(){
 const PF_WALLETS_BASE=["BLOCKCHAIN","PREX"];
 const PF={acc:null, coin:"ALL", wallet:"BLOCKCHAIN", wallets:PF_WALLETS_BASE.slice(), ops:[], hist:{}, editId:null, type:"buy", qtyManual:false};
 const pfKey=e=>"mtc-pf-"+e.toLowerCase();
-const pfAccounts=()=>store.get("mtc-pf-accounts",[]);
 const validEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const todayISO=()=>{ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
 const fDia=iso=>{ const [y,m,d]=iso.split("-"); return `${+d}/${+m}/${y}`; };
-function pfOpen(email){
-  email=email.trim().toLowerCase(); const accs=pfAccounts(); if(!accs.includes(email)){ accs.push(email); store.set("mtc-pf-accounts",accs); }
-  PF.acc=email; PF.ops=store.get(pfKey(email),[]); store.set("mtc-pf-current",email);
-  pfTagWallets();
-  const coins=[...new Set(PF.ops.map(o=>o.coin))]; if(PF.coin!=="ALL" && coins.length&&!coins.includes(PF.coin)) PF.coin=coins[0];
-  pfFillWallets(); pfRender(true);
+async function pfSessionEmail(){
+  try{
+    const r=await fetch("/api/auth/me",{credentials:"include",cache:"no-store"});
+    if(!r.ok) return "";
+    const body=await r.json();
+    return String(body.user&&(body.user.email||body.user.username)||"").trim().toLowerCase();
+  }catch(e){ console.warn(e); return ""; }
+}
+function pfClearView(){
+  PF.acc=null; PF.ops=[]; PF.editId=null; DASH_ACC="";
+  loadAccountLocal();
+  pfRender(false);
 }
 let pfSaveTimer=null;
 function pfSave(){
-  if(!PF.acc) return;
+  if(!PF.acc || PF.acc!==DASH_ACC) return;
   store.set(pfKey(PF.acc), PF.ops);
   clearTimeout(pfSaveTimer);
   pfSaveTimer=setTimeout(pfPush, 350);
 }
 async function pfPush(){
   if(!PF.acc) return;
+  const email=await pfSessionEmail();
+  if(email!==PF.acc){ pfClearView(); return; }
   try{
-    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs:{coin:PF.coin,wallet:PF.wallet,wallets:PF.wallets,ops:PF.ops}})});
+    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs:{coin:PF.coin,wallet:PF.wallet,wallets:PF.wallets,ops:PF.ops}})});
     if(!r.ok) console.warn("cartera", r.status);
   }catch(e){ console.warn("cartera", e); }
 }
+async function dashBindAccount(){
+  const email=await pfSessionEmail();
+  const next=validEmail(email)?email:"";
+  if(DASH_ACC===next && (!next || PF.acc===next)) return next;
+  DASH_ACC=next;
+  loadAccountLocal();
+  if(!next){ PF.acc=null; PF.ops=[]; if(TABDONE.has("cartera")) pfRender(false); return ""; }
+  return next;
+}
 async function pfBoot(){
-  let email="";
-  try{
-    const r=await fetch("/api/auth/me",{credentials:"include"});
-    if(r.ok){ const body=await r.json(); email=String(body.user&&(body.user.email||body.user.username)||"").trim().toLowerCase(); }
-  }catch(e){ console.warn(e); }
-  if(!validEmail(email)){ PF.acc=null; PF.ops=[]; pfRender(false); return; }
+  const email=await dashBindAccount();
+  if(!email){ PF.acc=null; PF.ops=[]; pfRender(false); return; }
   PF.acc=email;
   let remote=null;
   try{
-    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{credentials:"include"});
+    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{credentials:"include",cache:"no-store"});
     if(r.ok){ const body=await r.json(); remote=body.prefs; }
   }catch(e){ console.warn(e); }
+  const still=await pfSessionEmail();
+  if(still!==email){ pfClearView(); return; }
   const local=store.get(pfKey(email),[]);
   if(remote && Array.isArray(remote.ops)){ PF.ops=remote.ops; if(remote.coin) PF.coin=remote.coin; if(remote.wallet) PF.wallet=remote.wallet==="ALL"?"ALL":pfNormWallet(remote.wallet); if(Array.isArray(remote.wallets)) PF.wallets=remote.wallets.map(pfNormWallet); }
   else if(Array.isArray(local) && local.length){ PF.ops=local; }
@@ -3009,6 +3031,8 @@ async function selectCoin(c){
 (function boot(){
   const saved=store.get("mtc-sel","BTC"); if(COINS.includes(saved)) SEL=saved;
   buildCoins(); renderAlerts();
+  dashBindAccount();
+  setInterval(()=>{ dashBindAccount().then(email=>{ if(TABDONE.has("cartera") && email && PF.acc!==email) pfBoot(); if(!email && PF.acc) pfClearView(); }); }, 8000);
   tv("tv-tape","ticker-tape",{symbols:[
     {proName:"BINANCE:BTCUSDT",title:"BTC"},{proName:"BINANCE:ETHUSDT",title:"ETH"},{proName:"BINANCE:SOLUSDT",title:"SOL"},
     {proName:"NASDAQ:NVDA",title:"NVIDIA"},{proName:"NASDAQ:ANT",title:"Anthropic"},{proName:"NASDAQ:SPCX",title:"SpaceX"},{proName:"NASDAQ:TSLA",title:"Tesla"},
@@ -3052,7 +3076,7 @@ async function selectCoin(c){
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden) return;
     loadTickers();
-    if(curTab==="cartera"&&PF.acc){ pfRenderHead(); pfTools(); pfRenderCharts(); }
+    dashBindAccount().then(email=>{ if(curTab==="cartera"){ if(email && PF.acc!==email) pfBoot(); else if(PF.acc){ pfRenderHead(); pfTools(); pfRenderCharts(); } } });
     if(curTab==="resumen") renderRadar(true);
     if(curTab==="analisis"&&S.tech[SEL]){ renderTech(); renderLevels(); renderSignal(); loadBook(); loadDeriv(); }
     if(curTab==="ciclo"&&S.cyc) renderCycle();

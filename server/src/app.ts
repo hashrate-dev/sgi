@@ -146,7 +146,7 @@ export function createApp() {
   app.use("/api", authRouter);
   app.use("/api", webauthnRouter);
   app.use("/api", userUiPrefsRouter);
-  // Kryptex: público (datos de pool, sin info sensible). Sin auth para que funcione en localhost sin login.
+  // Kryptex: cada ruta exige sesión. Un lector solo ve su pool asignado.
   app.use("/api", kryptexRouter);
   // Vitrina, precios carrito, POST asic-yields: públicos. Debe ir ANTES de cualquier `requireAuth` en /api
   // o las peticiones sin JWT mueren en 401 y no llegan al marketplaceRouter.

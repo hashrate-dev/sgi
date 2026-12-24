@@ -32,6 +32,7 @@ userUiPrefsRouter.get("/me/ui-prefs/:key", requireAuth, async (req, res, next) =
       .prepare("SELECT body_json FROM sgi_user_ui_prefs WHERE user_id = ? AND pref_key = ?")
       .get(req.user!.id, key)) as Record<string, unknown> | undefined;
     const n = row ? rowKeysToLowercase(row) : null;
+    res.setHeader("Cache-Control", "no-store");
     res.json({ prefs: n ? parseBodyJson(n.body_json) : null });
   } catch (e) {
     next(e);
@@ -76,6 +77,7 @@ userUiPrefsRouter.put("/me/ui-prefs/:key", requireAuth, async (req, res, next) =
         )
         .run(req.user!.id, key, body);
     }
+    res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true });
   } catch (e) {
     next(e);

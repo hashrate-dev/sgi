@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { PageHeader } from "../components/PageHeader";
+import { useAuth } from "../contexts/AuthContext";
 import {
   KryptexHashrateChart,
   sumWorkersTHs,
@@ -11,7 +12,7 @@ import {
   saveHashrateHistory,
   type HashratePoint,
 } from "../components/KryptexHashrateChart";
-import { getKryptexPayouts, type KryptexPayoutsData } from "../lib/api";
+import { getKryptexLectorWallet, getKryptexPayouts, type KryptexPayoutsData } from "../lib/api";
 import "../styles/facturacion.css";
 import "../styles/hrshome.css";
 
@@ -22,9 +23,13 @@ function formatNum(n: number): string {
 }
 
 export function KryptexDetallePage() {
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const wallet = searchParams.get("wallet") ?? "";
   const pool = searchParams.get("pool") ?? "quai-scrypt";
+  const isLector = user?.role === "lector";
+  const [lectorWallet, setLectorWallet] = useState<{ wallet: string; pool: string } | null>(null);
+  const [lectorError, setLectorError] = useState<string | null>(null);
   const [data, setData] = useState<KryptexPayoutsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,8 +63,19 @@ export function KryptexDetallePage() {
   }, [wallet, pool, isTHs, storageKey]);
 
   useEffect(() => {
+    if (!isLector) return;
+    getKryptexLectorWallet()
+      .then((r) => setLectorWallet({ wallet: r.wallet, pool: r.pool }))
+      .catch((err) => setLectorError(err instanceof Error ? err.message : "Error al cargar cuenta"));
+  }, [isLector]);
+
+  useEffect(() => {
+    if (isLector && !lectorWallet) return;
+    if (isLector && lectorWallet && (wallet.toLowerCase() !== lectorWallet.wallet.toLowerCase() || pool !== lectorWallet.pool)) {
+      return;
+    }
     loadData();
-  }, [loadData]);
+  }, [loadData, isLector, lectorWallet, wallet, pool]);
 
   useEffect(() => {
     setHistory(loadHashrateHistory(storageKey));
@@ -72,6 +88,37 @@ export function KryptexDetallePage() {
       total10m: isTHs ? sumWorkers10mTHs(data.workers) : sumWorkers10mGHs(data.workers),
     };
   }, [data?.workers, isTHs]);
+
+  if (isLector && lectorError) {
+    return (
+      <div className="hrs-home">
+        <div className="hrs-home-container container">
+          <PageHeader title="Kryptex - Detalle" showBackButton backTo="/kryptex" backText="Volver a Kryptex" />
+          <div className="alert alert-danger">{lectorError}</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLector && !lectorWallet) {
+    return (
+      <div className="hrs-home">
+        <div className="hrs-home-container container">
+          <PageHeader title="Kryptex - Detalle" showBackButton backTo="/kryptex" backText="Volver a Kryptex" />
+          <div className="text-muted">Cargando tu cuenta…</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (isLector && lectorWallet && (wallet.toLowerCase() !== lectorWallet.wallet.toLowerCase() || pool !== lectorWallet.pool)) {
+    return (
+      <Navigate
+        to={`/kryptex/detalle?wallet=${encodeURIComponent(lectorWallet.wallet)}&pool=${encodeURIComponent(lectorWallet.pool)}`}
+        replace
+      />
+    );
+  }
 
   if (!wallet) {
     return (

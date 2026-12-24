@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { loadKryptexPoolConfigs } from "../config/kryptexPoolsFromEnv.js";
 import { resolveKryptexWalletForUser } from "../lib/kryptexLectorPool.js";
-import { requireAuth } from "../middleware/auth.js";
+import { requireAuth, requireRole } from "../middleware/auth.js";
 
 const FETCH_TIMEOUT_MS = 10000;
 const CACHE_TTL_MS = 30000; // 30 segundos - datos frescos para S21/L7
@@ -78,6 +78,49 @@ function parseWorkerBlock(html: string, workerName: string): Omit<KryptexWorkerD
 
 export const kryptexRouter = Router();
 
+const kryptexRead = [requireAuth, requireRole("admin_a", "admin_b", "operador", "lector")] as const;
+
+function poolWalletOf(url: string): string | null {
+  const m = url.match(/\/miner\/stats\/(0x[a-fA-F0-9]+)/);
+  return m?.[1] ?? null;
+}
+
+function poolNameOf(url: string): string {
+  const m = url.match(/pool\.kryptex\.com\/([^/]+)\//);
+  return m?.[1] ?? "quai-scrypt";
+}
+
+function findPoolByWallet(wallet: string, pool: string) {
+  const w = wallet.trim().toLowerCase();
+  const p = pool.trim().toLowerCase();
+  return POOL_CONFIGS.find((c) => (poolWalletOf(c.url) ?? "").toLowerCase() === w && poolNameOf(c.url).toLowerCase() === p) ?? null;
+}
+
+function assignedPoolFor(req: { user?: { usuario?: string; username: string; email: string } }) {
+  const u = req.user;
+  if (!u) return null;
+  return resolveKryptexWalletForUser({ usuario: u.usuario, username: u.username, email: u.email });
+}
+
+function denyLectorWallet(
+  req: { user?: { role: string; usuario?: string; username: string; email: string } },
+  res: { status: (n: number) => { json: (b: unknown) => unknown } },
+  wallet: string,
+  pool: string
+): boolean {
+  if (req.user?.role !== "lector") return false;
+  const assigned = assignedPoolFor(req);
+  if (!assigned) {
+    res.status(403).json({ error: { message: "No hay cuenta Kryptex asignada a tu usuario." } });
+    return true;
+  }
+  if (assigned.wallet.toLowerCase() !== wallet.trim().toLowerCase() || assigned.pool.toLowerCase() !== pool.trim().toLowerCase()) {
+    res.status(403).json({ error: { message: "Solo podés ver los números de tu cuenta." } });
+    return true;
+  }
+  return false;
+}
+
 /** GET /api/kryptex/lector-wallet — Para LECTOR: devuelve wallet y pool según users.usuario / email → POOL_CONFIGS.usuario */
 kryptexRouter.get("/kryptex/lector-wallet", requireAuth, (req, res) => {
   if (req.user!.role !== "lector") {
@@ -101,11 +144,23 @@ kryptexRouter.get("/kryptex/lector-wallet", requireAuth, (req, res) => {
   return res.json(result);
 });
 
-kryptexRouter.get("/kryptex/workers", async (req, res) => {
+kryptexRouter.get("/kryptex/workers", ...kryptexRead, async (req, res) => {
   const now = Date.now();
   const forceRefresh = req.query?.refresh === "1" || req.query?.refresh === "true";
+  const visibleWorkers = (workers: KryptexWorkerData[]) => {
+    if (req.user!.role !== "lector") return workers;
+    const assigned = assignedPoolFor(req);
+    if (!assigned) return null;
+    const cfg = findPoolByWallet(assigned.wallet, assigned.pool);
+    if (!cfg) return [];
+    const mine = cfg.usuario.replace(/^@/, "").trim().toLowerCase();
+    return workers.filter((w) => w.usuario.replace(/^@/, "").trim().toLowerCase() === mine);
+  };
   if (!forceRefresh && cache && now - cache.ts < CACHE_TTL_MS) {
-    return res.json({ workers: cache.workers });
+    const workers = visibleWorkers(cache.workers);
+    if (!workers) return res.status(403).json({ error: { message: "No hay cuenta Kryptex asignada a tu usuario." } });
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
+    return res.json({ workers });
   }
 
   const headers = {
@@ -139,9 +194,11 @@ kryptexRouter.get("/kryptex/workers", async (req, res) => {
     );
     const allWorkers = results.flat();
     cache = { workers: allWorkers, ts: Date.now() };
+    const workers = visibleWorkers(allWorkers);
+    if (!workers) return res.status(403).json({ error: { message: "No hay cuenta Kryptex asignada a tu usuario." } });
     res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     res.setHeader("Pragma", "no-cache");
-    return res.json({ workers: allWorkers });
+    return res.json({ workers });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return res.status(502).json({ error: `Error al consultar Kryptex: ${msg}` });
@@ -464,16 +521,21 @@ async function fetchQuaiPriceUsd(): Promise<number | null> {
   }
 }
 
-kryptexRouter.get("/kryptex/payouts", async (req, res) => {
+kryptexRouter.get("/kryptex/payouts", ...kryptexRead, async (req, res) => {
   const wallet = req.query.wallet as string;
   const pool = (req.query.pool as string) || "quai-scrypt";
   if (!wallet || !/^0x[a-fA-F0-9]+$/.test(wallet)) {
     return res.status(400).json({ error: "Wallet inválido" });
   }
+  if (!findPoolByWallet(wallet, pool)) {
+    return res.status(403).json({ error: { message: "Esa cuenta no pertenece a este sistema." } });
+  }
+  if (denyLectorWallet(req, res, wallet, pool)) return;
   const cacheKey = `${pool}:${wallet}`;
   const forceRefresh = req.query?.refresh === "1" || req.query?.refresh === "true";
   const cached = payoutsCache.get(cacheKey);
   if (!forceRefresh && cached && Date.now() - cached.ts < PAYOUTS_CACHE_TTL) {
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     return res.json(cached.data);
   }
   const payoutsUrl = `https://pool.kryptex.com/${pool}/miner/payouts/${wallet}`;
@@ -531,7 +593,7 @@ kryptexRouter.get("/kryptex/payouts", async (req, res) => {
       sharesChart,
     };
     payoutsCache.set(cacheKey, { data, ts: Date.now() });
-    res.setHeader("Cache-Control", "public, max-age=60");
+    res.setHeader("Cache-Control", "no-store, no-cache, must-revalidate");
     return res.json(data);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -539,14 +601,20 @@ kryptexRouter.get("/kryptex/payouts", async (req, res) => {
   }
 });
 
-kryptexRouter.get("/kryptex/worker/:name", async (req, res) => {
-  const workerName = req.params.name;
+kryptexRouter.get("/kryptex/worker/:name", ...kryptexRead, async (req, res) => {
+  const workerName = typeof req.params.name === "string" ? req.params.name : "";
   if (!workerName || !/^[a-zA-Z0-9_-]+$/.test(workerName)) {
     return res.status(400).json({ error: "Nombre de worker inválido" });
   }
-  const config = POOL_CONFIGS.find((c) => c.workers.includes(workerName)) ?? POOL_CONFIGS[0];
+  const config = POOL_CONFIGS.find((c) => c.workers.includes(workerName));
   if (!config) {
-    return res.status(500).json({ error: "No hay configuración de pools" });
+    return res.status(404).json({ error: "Worker no encontrado" });
+  }
+  const wallet = poolWalletOf(config.url);
+  const pool = poolNameOf(config.url);
+  if (!wallet || denyLectorWallet(req, res, wallet, pool)) {
+    if (!wallet) return res.status(404).json({ error: "Worker no encontrado" });
+    return;
   }
   try {
     const resp = await fetch(config.url, {
