@@ -4,6 +4,12 @@ import { MarketplacePasswordField } from "../components/marketplace/MarketplaceP
 import { useAuth } from "../contexts/AuthContext";
 import { lectorDefaultLandingPath } from "../lib/auth";
 import { requestPasswordReset, setApiBaseUrl, wakeUpBackend } from "../lib/api";
+import { usePasskeyAutofillLogin } from "../hooks/usePasskeyAutofillLogin";
+import {
+  biometricErrorMessage,
+  biometricLoginAvailable,
+  loginWithDeviceBiometric,
+} from "../lib/webauthnLogin";
 import { MARKETPLACE, sgiHome } from "../lib/marketplacePaths";
 import { isVercelOrPrimaryPublicHost } from "../lib/hashrateHosts";
 import "../styles/facturacion.css";
@@ -12,7 +18,7 @@ import { HASHRATE_SPACE_LOGO } from "../lib/marketplaceWpAssets.js";
 const HASHRATE_LOGO = HASHRATE_SPACE_LOGO;
 
 export function LoginPage() {
-  const { user, login } = useAuth();
+  const { user, login, applyLoginResponse } = useAuth();
   const location = useLocation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
@@ -21,6 +27,16 @@ export function LoginPage() {
   const [ready, setReady] = useState(false);
   const [resetBusy, setResetBusy] = useState(false);
   const [resetMsg, setResetMsg] = useState("");
+  const [bioReady, setBioReady] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const bioAutofill = usePasskeyAutofillLogin(ready && !user, applyLoginResponse);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || window.location.hostname !== "127.0.0.1") return;
+    const next = new URL(window.location.href);
+    next.hostname = "localhost";
+    window.location.replace(next.toString());
+  }, []);
 
   // En Vercel: warmup (DB+app) antes de permitir login. En Render: health.
   useEffect(() => {
@@ -49,9 +65,43 @@ export function LoginPage() {
     }
   }, [location.search, location.pathname, location.hash]);
 
+  useEffect(() => {
+    const value = username.trim();
+    if (!value) {
+      setBioReady(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void biometricLoginAvailable(value).then((ok) => {
+        if (!cancelled) setBioReady(ok);
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [username]);
+
+  async function handlePasskeyLogin() {
+    setError("");
+    setBioBusy(true);
+    try {
+      const session = await loginWithDeviceBiometric(username.trim() || undefined);
+      applyLoginResponse(session);
+    } catch (err) {
+      setError(biometricErrorMessage(err, "No se pudo confirmar el acceso en este dispositivo."));
+    } finally {
+      setBioBusy(false);
+    }
+  }
+
   if (user) {
+    const from = (location.state as { from?: string | { pathname?: string } } | null)?.from;
+    const fromPath = typeof from === "string" ? from : from?.pathname;
     let to = sgiHome();
-    if (user.role === "cliente") to = MARKETPLACE.catalog;
+    if (fromPath === "/settings") to = "/settings";
+    else if (user.role === "cliente") to = MARKETPLACE.catalog;
     else if (user.role === "lector") {
       to = lectorDefaultLandingPath(user);
     }
@@ -104,17 +154,29 @@ export function LoginPage() {
             <img src={HASHRATE_LOGO} alt="Hashrate Space" className="hrs-auth-logo" />
             <p className="text-muted text-center mb-4 hrs-auth-lead">Ingresa a Hashrate Space</p>
             <form onSubmit={handleSubmit}>
-              <div className="mb-3">
+              <div className="mb-3 hrs-auth-user-wrap">
                 <input
                   type="text"
                   className="form-control hrs-auth-input"
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
-                  autoComplete="username"
+                  autoComplete="username webauthn"
                   placeholder="Usuario o correo"
                   aria-label="Usuario o correo"
                   required
                 />
+                {bioReady && bioAutofill === false ? (
+                  <button
+                    type="button"
+                    className="hrs-auth-passkey-btn"
+                    disabled={bioBusy || submitting || !ready}
+                    aria-label="Entrar con el dispositivo"
+                    title="Entrar con el dispositivo"
+                    onClick={() => void handlePasskeyLogin()}
+                  >
+                    <i className={`bi ${bioBusy ? "bi-hourglass-split" : "bi-fingerprint"}`} aria-hidden />
+                  </button>
+                ) : null}
               </div>
               <MarketplacePasswordField
                 label="Contraseña"

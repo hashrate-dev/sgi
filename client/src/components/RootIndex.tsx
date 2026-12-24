@@ -1,6 +1,6 @@
 import { ProtectedRoute } from "./ProtectedRoute";
 import { ProtectedAppLayout } from "./ProtectedAppLayout";
-import { HomePage } from "../pages/HomePage";
+import { HomePage } from "../pages/HomePage.tsx";
 import { MarketplaceCorporateHomePage } from "../pages/MarketplaceCorporateHomePage";
 import { MarketplaceLanguageProvider } from "../contexts/MarketplaceLanguageContext";
 import { MarketplaceQuoteCartProvider } from "../contexts/MarketplaceQuoteCartContext";

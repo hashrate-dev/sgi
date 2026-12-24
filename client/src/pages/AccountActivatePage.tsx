@@ -37,7 +37,7 @@ export function AccountActivatePage() {
         title: "Activate your account",
         lead: "We are confirming your email address.",
         noToken: "Open the activation link we sent to your email.",
-        success: "Account activated. Redirecting…",
+        success: "Account activated. Opening account settings…",
         fail: "Could not activate your account.",
         resendLabel: "Resend activation email",
         resendEmailPh: "your@mail.com",
@@ -52,7 +52,7 @@ export function AccountActivatePage() {
         title: "Ative sua conta",
         lead: "Estamos confirmando seu endereço de e-mail.",
         noToken: "Abra o link de ativação que enviamos ao seu e-mail.",
-        success: "Conta ativada. Redirecionando…",
+        success: "Conta ativada. Abrindo a configuração da conta…",
         fail: "Não foi possível ativar sua conta.",
         resendLabel: "Reenviar e-mail de ativação",
         resendEmailPh: "seu@mail.com",
@@ -66,7 +66,7 @@ export function AccountActivatePage() {
       title: "Activá tu cuenta",
       lead: "Estamos confirmando tu correo electrónico.",
       noToken: "Abrí el enlace de activación que te enviamos por correo.",
-      success: "Cuenta activada. Redirigiendo…",
+      success: "Cuenta activada. Abriendo la configuración de la cuenta…",
       fail: "No se pudo activar tu cuenta.",
       resendLabel: "Reenviar correo de activación",
       resendEmailPh: "tu@mail.com",
@@ -89,7 +89,7 @@ export function AccountActivatePage() {
         applyLoginResponse(res);
         setOkMsg(res.message || copy.success);
         window.setTimeout(() => {
-          navigate("/equipment", { replace: true });
+          navigate("/settings", { replace: true, state: { from: "new-account" } });
         }, 1400);
       } catch (err) {
         if (cancelled) return;

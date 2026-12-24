@@ -12301,3 +12301,85 @@ a.market-corp-clients__item {
     padding: 0.65rem 0.75rem;
   }
 }
+
+.market-bio-login-wrap {
+  margin: 0 0 0.85rem;
+}
+
+.market-bio-login {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.55rem;
+  min-height: 2.85rem;
+  border: 1px solid #b7d7c4;
+  border-radius: 0.85rem;
+  background: #f3faf6;
+  color: #146c43;
+  font-weight: 700;
+  padding: 0.55rem 0.9rem;
+}
+
+.market-bio-login:hover:not(:disabled) {
+  background: #e7f6ee;
+  border-color: #8fc4a6;
+}
+
+.market-bio-login:disabled {
+  opacity: 0.7;
+}
+
+.market-bio-login__icon {
+  display: inline-flex;
+  font-size: 1.15rem;
+}
+
+.market-bio-login-or {
+  margin: 0.55rem 0 0;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.82rem;
+}
+
+.market-bio-enroll {
+  padding: 0.35rem 0.15rem 0.5rem;
+  text-align: center;
+}
+
+.market-bio-enroll__icon {
+  width: 3.1rem;
+  height: 3.1rem;
+  margin: 0 auto 0.7rem;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e8f6ee;
+  color: #146c43;
+  font-size: 1.45rem;
+}
+
+.market-bio-enroll__title {
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+  color: #0f172a;
+}
+
+.market-bio-enroll__lead,
+.market-bio-enroll__note {
+  margin: 0 0 0.55rem;
+  color: #475569;
+  font-size: 0.92rem;
+  line-height: 1.4;
+}
+
+.market-bio-enroll__note {
+  font-size: 0.82rem;
+}
+
+.market-bio-enroll__skip {
+  margin-top: 0.35rem;
+  color: #475569;
+  text-decoration: none;
+}

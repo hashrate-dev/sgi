@@ -6,6 +6,7 @@ import morgan from "morgan";
 import { env } from "./config/env.js";
 import { healthRouter } from "./routes/health.js";
 import { authRouter } from "./routes/auth.js";
+import { webauthnRouter } from "./routes/webauthn.js";
 import { userUiPrefsRouter } from "./routes/userUiPrefs.js";
 import { usersRouter } from "./routes/users.js";
 import { securityOverviewRouter } from "./routes/securityOverview.js";
@@ -143,6 +144,7 @@ export function createApp() {
 
   app.use("/api", healthRouter);
   app.use("/api", authRouter);
+  app.use("/api", webauthnRouter);
   app.use("/api", userUiPrefsRouter);
   // Kryptex: público (datos de pool, sin info sensible). Sin auth para que funcione en localhost sin login.
   app.use("/api", kryptexRouter);

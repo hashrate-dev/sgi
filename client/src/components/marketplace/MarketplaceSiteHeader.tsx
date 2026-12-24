@@ -73,6 +73,9 @@ export function MarketplaceSiteHeader() {
             <span className="site-header__account-email" title={user?.email ?? user?.username}>
               {user?.email ?? user?.username}
             </span>
+            <Link to="/settings" className="site-header__account-logout">
+              {t("header.settings")}
+            </Link>
             <button
               type="button"
               className="site-header__account-logout"

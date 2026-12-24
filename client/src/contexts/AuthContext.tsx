@@ -13,7 +13,7 @@ import { getMe, login as apiLogin, logoutApi, wakeUpBackend, type LoginResponse 
 type AuthContextValue = {
   user: AuthUser | null;
   loading: boolean;
-  login: (username: string, password: string) => Promise<void>;
+  login: (username: string, password: string) => Promise<AuthUser>;
   /** Tras registro marketplace o login: persiste token y actualiza estado. */
   applyLoginResponse: (r: LoginResponse) => void;
   /** Actualiza usuario desde `/api/me` (p. ej. tras cambiar permisos AdministradorB). */
@@ -75,6 +75,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     clearMarketplaceCatalogCaches();
     setStoredAuth(r.token ?? null, r.user);
     setUser(r.user);
+    return r.user;
   }, []);
 
   const applyLoginResponse = useCallback((r: LoginResponse) => {

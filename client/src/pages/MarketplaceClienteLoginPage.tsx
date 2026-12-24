@@ -13,15 +13,23 @@ import { RegistroBrandPanel } from "../components/marketplace/RegistroBrandPanel
 import { MarketplaceSiteFooter } from "../components/marketplace/MarketplaceSiteFooter";
 import { MarketplacePasswordField } from "../components/marketplace/MarketplacePasswordField";
 import { useMarketplaceLang } from "../contexts/MarketplaceLanguageContext.js";
+import { usePasskeyAutofillLogin } from "../hooks/usePasskeyAutofillLogin";
+import {
+  biometricErrorMessage,
+  biometricLoginAvailable,
+  loginWithDeviceBiometric,
+} from "../lib/webauthnLogin";
 import "../styles/marketplace-hashrate.css";
 import "../styles/marketplace-auth-responsive.css";
 import "../styles/facturacion.css";
 
 export function MarketplaceClienteLoginPage() {
   const { t, lang } = useMarketplaceLang();
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, applyLoginResponse } = useAuth();
   const location = useLocation();
   const fromQuote = (location.state as { from?: string } | null)?.from === "quote";
+  const fromSettings = (location.state as { from?: string } | null)?.from === "/settings";
+  const afterLoginPath = fromSettings ? "/settings" : "/equipment";
   const loginLinkState = fromQuote ? { from: "quote" as const } : undefined;
 
   const [email, setEmail] = useState("");
@@ -34,6 +42,16 @@ export function MarketplaceClienteLoginPage() {
   const [forgotMode, setForgotMode] = useState(false);
   const [showUnverifiedResend, setShowUnverifiedResend] = useState(false);
   const [unverifiedResendBusy, setUnverifiedResendBusy] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const [bioReady, setBioReady] = useState(false);
+  const bioAutofill = usePasskeyAutofillLogin(ready && !loading && !user && !forgotMode, applyLoginResponse);
+
+  useEffect(() => {
+    if (typeof window === "undefined" || window.location.hostname !== "127.0.0.1") return;
+    const next = new URL(window.location.href);
+    next.hostname = "localhost";
+    window.location.replace(next.toString());
+  }, []);
 
   useEffect(() => {
     const timeoutId = setTimeout(() => setReady(true), 25000);
@@ -44,10 +62,28 @@ export function MarketplaceClienteLoginPage() {
     return () => clearTimeout(timeoutId);
   }, []);
 
+  useEffect(() => {
+    const value = email.trim();
+    if (!value.includes("@")) {
+      setBioReady(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void biometricLoginAvailable(value).then((ok) => {
+        if (!cancelled) setBioReady(ok);
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [email]);
+
   if (!loading && user) {
     return (
       <Navigate
-        to="/equipment"
+        to={afterLoginPath}
         replace
         state={fromQuote ? { openQuoteDrawer: true } : undefined}
       />
@@ -120,6 +156,24 @@ export function MarketplaceClienteLoginPage() {
     void handleForgotPassword();
   }
 
+  async function handleBiometricLogin() {
+    setError("");
+    setShowUnverifiedResend(false);
+    setBioBusy(true);
+    try {
+      if (typeof window !== "undefined" && isVercelOrPrimaryPublicHost(window.location.hostname)) {
+        await wakeUpBackend();
+      }
+      const session = await loginWithDeviceBiometric(email.trim() || undefined);
+      applyLoginResponse(session);
+    } catch (err) {
+      if (isEmailNotVerifiedError(err)) setShowUnverifiedResend(true);
+      setError(biometricErrorMessage(err, t("login.bio_cancel")));
+    } finally {
+      setBioBusy(false);
+    }
+  }
+
   const formTitle = forgotMode ? t("login.forgot_title") : t("login.form_title");
   const submitLabel = forgotMode
     ? resetBusy
@@ -185,16 +239,30 @@ export function MarketplaceClienteLoginPage() {
                             <label className="form-label market-registro-label" htmlFor="login-email">
                               {t("reg.email_label")}
                             </label>
-                            <input
-                              id="login-email"
-                              type="email"
-                              className="form-control"
-                              value={email}
-                              onChange={(e) => setEmail(e.target.value)}
-                              autoComplete="username email"
-                              placeholder={t("reg.email_ph")}
-                              required
-                            />
+                            <div className="hrs-auth-user-wrap">
+                              <input
+                                id="login-email"
+                                type="email"
+                                className="form-control"
+                                value={email}
+                                onChange={(e) => setEmail(e.target.value)}
+                                autoComplete="username webauthn"
+                                placeholder={t("reg.email_ph")}
+                                required
+                              />
+                              {!forgotMode && bioReady && bioAutofill === false ? (
+                                <button
+                                  type="button"
+                                  className="hrs-auth-passkey-btn"
+                                  disabled={bioBusy || submitting || !ready}
+                                  aria-label={t("login.bio_device")}
+                                  title={t("login.bio_device")}
+                                  onClick={() => void handleBiometricLogin()}
+                                >
+                                  <i className={`bi ${bioBusy ? "bi-hourglass-split" : "bi-fingerprint"}`} aria-hidden />
+                                </button>
+                              ) : null}
+                            </div>
                           </div>
 
                           {!forgotMode ? (

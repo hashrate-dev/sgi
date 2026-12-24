@@ -46,6 +46,7 @@ export function MarketplaceClienteRegistroPage() {
   /** País asociado al prefijo E.164 (independiente del país de dirección; se sincroniza con él al cambiar). */
   const [celularDialId, setCelularDialId] = useState(DEFAULT_PHONE_DIAL_COUNTRY_ID);
   const [celularLocal, setCelularLocal] = useState("");
+  const [justRegistered, setJustRegistered] = useState(false);
   const [error, setError] = useState("");
   const [errorKind, setErrorKind] = useState<"client" | "duplicate" | "generic">("client");
   const [duplicateReason, setDuplicateReason] = useState<"email" | "other">("other");
@@ -139,9 +140,9 @@ export function MarketplaceClienteRegistroPage() {
   if (!loading && user) {
     return (
       <Navigate
-        to="/equipment"
+        to={justRegistered ? "/settings" : "/equipment"}
         replace
-        state={fromQuote ? { openQuoteDrawer: true } : undefined}
+        state={justRegistered ? { from: "new-account" } : fromQuote ? { openQuoteDrawer: true } : undefined}
       />
     );
   }
@@ -260,6 +261,7 @@ export function MarketplaceClienteRegistroPage() {
         return;
       }
       if ("user" in res && res.user) {
+        setJustRegistered(true);
         applyLoginResponse(res);
       }
     } catch (err) {

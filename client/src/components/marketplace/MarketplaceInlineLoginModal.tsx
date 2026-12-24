@@ -6,6 +6,12 @@ import { canUseMarketplaceQuoteCart } from "../../lib/auth.js";
 import { wakeUpBackend } from "../../lib/api";
 import { MarketplacePasswordField } from "./MarketplacePasswordField";
 import { useMarketplaceLang } from "../../contexts/MarketplaceLanguageContext.js";
+import { usePasskeyAutofillLogin } from "../../hooks/usePasskeyAutofillLogin";
+import {
+  biometricErrorMessage,
+  biometricLoginAvailable,
+  loginWithDeviceBiometric,
+} from "../../lib/webauthnLogin";
 
 type Props = {
   open: boolean;
@@ -14,12 +20,15 @@ type Props = {
 
 export function MarketplaceInlineLoginModal({ open, onClose }: Props) {
   const { t } = useMarketplaceLang();
-  const { user, loading, login } = useAuth();
+  const { user, loading, login, applyLoginResponse } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [ready, setReady] = useState(false);
+  const [bioReady, setBioReady] = useState(false);
+  const [bioBusy, setBioBusy] = useState(false);
+  const bioAutofill = usePasskeyAutofillLogin(open && ready && !loading && !user, applyLoginResponse);
 
   useEffect(() => {
     if (!open) return;
@@ -46,6 +55,25 @@ export function MarketplaceInlineLoginModal({ open, onClose }: Props) {
   }, [open, onClose]);
 
   useEffect(() => {
+    if (!open) return;
+    const value = email.trim();
+    if (!value.includes("@")) {
+      setBioReady(false);
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void biometricLoginAvailable(value).then((ok) => {
+        if (!cancelled) setBioReady(ok);
+      });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [open, email]);
+
+  useEffect(() => {
     if (!open || loading) return;
     if (user && canUseMarketplaceQuoteCart(user)) onClose();
   }, [open, loading, user, onClose]);
@@ -60,6 +88,19 @@ export function MarketplaceInlineLoginModal({ open, onClose }: Props) {
       setError(err instanceof Error ? err.message : t("login.err_generic"));
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleBiometricLogin() {
+    setError("");
+    setBioBusy(true);
+    try {
+      const session = await loginWithDeviceBiometric(email.trim() || undefined);
+      applyLoginResponse(session);
+    } catch (err) {
+      setError(biometricErrorMessage(err, t("login.bio_cancel")));
+    } finally {
+      setBioBusy(false);
     }
   }
 
@@ -83,18 +124,30 @@ export function MarketplaceInlineLoginModal({ open, onClose }: Props) {
           <p className="market-login-inline__desc">{t("login.intro")}</p>
         </div>
         <form onSubmit={(e) => void handleSubmit(e)} className="market-login-inline__form">
-          <div className="mb-3">
+          <div className="mb-3 hrs-auth-user-wrap">
             <input
               id="market-inline-login-user"
               type="text"
               className="form-control hrs-auth-input"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              autoComplete="username"
+              autoComplete="username webauthn"
               placeholder={t("login.user_label")}
               aria-label={t("login.user_label")}
               required
             />
+            {bioReady && bioAutofill === false ? (
+              <button
+                type="button"
+                className="hrs-auth-passkey-btn"
+                disabled={bioBusy || submitting || !ready}
+                aria-label={t("login.bio_device")}
+                title={t("login.bio_device")}
+                onClick={() => void handleBiometricLogin()}
+              >
+                <i className={`bi ${bioBusy ? "bi-hourglass-split" : "bi-fingerprint"}`} aria-hidden />
+              </button>
+            ) : null}
           </div>
           <MarketplacePasswordField
             label={t("login.password")}

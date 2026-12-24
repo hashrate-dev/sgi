@@ -399,6 +399,54 @@ export function login(username: string, password: string): Promise<LoginResponse
   return api<LoginResponse>("/api/auth/login", { method: "POST", body: JSON.stringify({ username, password }) });
 }
 
+export type WebAuthnStatus = { enrolled: boolean; count: number };
+
+export function getWebAuthnStatus(): Promise<WebAuthnStatus> {
+  return api<WebAuthnStatus>("/api/auth/webauthn/status");
+}
+
+export function webAuthnRegisterOptions(): Promise<{ challengeId: string; options: unknown }> {
+  return api<{ challengeId: string; options: unknown }>("/api/auth/webauthn/register/options", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function webAuthnRegisterVerify(challengeId: string, response: unknown): Promise<{ ok: boolean }> {
+  return api<{ ok: boolean }>("/api/auth/webauthn/register/verify", {
+    method: "POST",
+    body: JSON.stringify({ challengeId, response }),
+  });
+}
+
+export function webAuthnLoginAvailable(email: string): Promise<{ available: boolean }> {
+  return api<{ available: boolean }>("/api/auth/webauthn/login/available", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  });
+}
+
+export function webAuthnDisable(): Promise<{ ok: boolean; enrolled: boolean; count: number }> {
+  return api<{ ok: boolean; enrolled: boolean; count: number }>("/api/auth/webauthn/disable", {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function webAuthnLoginOptions(email?: string): Promise<{ challengeId: string; options: unknown }> {
+  return api<{ challengeId: string; options: unknown }>("/api/auth/webauthn/login/options", {
+    method: "POST",
+    body: JSON.stringify(email ? { email } : {}),
+  });
+}
+
+export function webAuthnLoginVerify(challengeId: string, response: unknown): Promise<LoginResponse> {
+  return api<LoginResponse>("/api/auth/webauthn/login/verify", {
+    method: "POST",
+    body: JSON.stringify({ challengeId, response }),
+  });
+}
+
 /** Solicita enlace de restablecimiento. Si el correo no está en la BD → 404 `INVALID_EMAIL` / "MAIL INVALIDO". */
 export function requestPasswordReset(
   email: string,

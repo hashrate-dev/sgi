@@ -3,7 +3,7 @@ import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "rea
 import { AuthProvider, useAuth } from "./contexts/AuthContext";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { ProtectedAppLayout } from "./components/ProtectedAppLayout";
-import { LoginPage } from "./pages/LoginPage";
+import { LoginPage } from "./pages/LoginPage.tsx";
 import { FacturacionPage } from "./pages/FacturacionPage";
 import { FacturacionMineriaPage } from "./pages/FacturacionMineriaPage";
 import { HostingHubPage } from "./pages/HostingHubPage";
@@ -51,7 +51,7 @@ import { SetupPage } from "./pages/SetupPage";
 import { ReparacionPage } from "./pages/ReparacionPage";
 import { ReportesPage } from "./pages/ReportesPage";
 import { UsuariosPage } from "./pages/UsuariosPage";
-import { ConfiguracionPage } from "./pages/ConfiguracionPage";
+import { SettingsRoute } from "./pages/SettingsRoute";
 import { TransporteFletesPage } from "./pages/TransporteFletesPage";
 import { ClientesTiendaOnlinePage } from "./pages/ClientesTiendaOnlinePage";
 import { ClientesHubPage } from "./pages/ClientesHubPage";
@@ -72,12 +72,12 @@ import { MarketplaceFaqPage } from "./pages/MarketplaceFaqPage";
 import { MarketplaceContactPage } from "./pages/MarketplaceContactPage";
 import { MarketplaceAsicEmailInquiryPage } from "./pages/MarketplaceAsicEmailInquiryPage";
 import { MarketplaceClienteLoginPage } from "./pages/MarketplaceClienteLoginPage";
-import { MarketplaceClienteRegistroPage } from "./pages/MarketplaceClienteRegistroPage";
+import { MarketplaceClienteRegistroPage } from "./pages/MarketplaceClienteRegistroPage.tsx";
 import { MarketplacePresencePage } from "./pages/MarketplacePresencePage";
 import { SgiReunionesPage } from "./pages/SgiReunionesPage";
 import { MarketplacePresenceHistorialPage } from "./pages/MarketplacePresenceHistorialPage";
 import { PasswordResetPage } from "./pages/PasswordResetPage";
-import { AccountActivatePage } from "./pages/AccountActivatePage";
+import { AccountActivatePage } from "./pages/AccountActivatePage.tsx";
 import { CuentaClientePage } from "./pages/CuentaClientePage";
 import { CuentaClienteDetallePage } from "./pages/CuentaClienteDetallePage";
 import { ToastContainer } from "./components/ToastNotification";
@@ -87,12 +87,12 @@ import { MarketplaceLanguageProvider } from "./contexts/MarketplaceLanguageConte
 import { MarketplaceQuoteCartProvider, useMarketplaceQuoteCart } from "./contexts/MarketplaceQuoteCartContext";
 import { MarketplaceQuoteCartDrawer } from "./components/marketplace/MarketplaceQuoteCartDrawer";
 import { LegacyWpLangRedirect } from "./components/marketplace/LegacyWpLangRedirect";
-import { RootIndex } from "./components/RootIndex";
+import { RootIndex } from "./components/RootIndex.tsx";
 import { getStoredUser } from "./lib/auth";
 import { postMarketplacePresenceHeartbeat, type MarketplacePresenceViewerType } from "./lib/api";
 import { getBrowserHostname, isPrimaryPublicHost } from "./lib/hashrateHosts";
 import { isMarketplacePublicPath, MARKETPLACE, mpHome, SGI_DASHBOARD_PATH, sgiHome } from "./lib/marketplacePaths";
-import { HomePage } from "./pages/HomePage";
+import { HomePage } from "./pages/HomePage.tsx";
 import { getMarketplaceAsicVitrina, getMarketplaceCorpHomeSections } from "./lib/api";
 import { clearMarketplaceCorpHomeCache } from "./lib/marketplaceCorpHomeCache";
 import { clearMarketplaceVitrinaCache } from "./lib/marketplaceVitrinaCache";
@@ -441,6 +441,7 @@ function App() {
           <Route path="/marketplace/consultar-correo-carrito" element={<Navigate to={MARKETPLACE.emailInquiryCart} replace />} />
           <Route path="/marketplace/mis-ordenes" element={<Navigate to={MARKETPLACE.catalog} replace />} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/settings" element={<SettingsRoute />} />
           <Route path="/reset-password" element={<PasswordResetPage />} />
           <Route path={MARKETPLACE.activateAccount} element={<AccountActivatePage />} />
           {/* Legacy ES → EN (URLs públicas tienda) */}
@@ -515,7 +516,7 @@ function App() {
             <Route path="/clients/hosting/new" element={<Navigate to="/clients/hosting" replace />} />
             <Route path="/clients/hosting/:id/edit" element={<ClienteEditPage />} />
             <Route path="/reports" element={<ReportesPage />} />
-            <Route path="/settings" element={<ConfiguracionPage />} />
+            <Route path="/settings" element={<SettingsRoute />} />
             <Route path="/transporte-fletes" element={<TransporteFletesPage />} />
             <Route path="/clients/store" element={<ClientesTiendaOnlinePage />} />
             <Route path="/marketplace/orders/history-detail" element={<CotizacionesMarketplaceHistorialDetallePage />} />

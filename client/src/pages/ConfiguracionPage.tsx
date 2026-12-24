@@ -3,6 +3,7 @@ import { Box, Flex, Grid, Heading, Text } from "@chakra-ui/react";
 import { useAuth } from "../contexts/AuthContext";
 import { PageHeader } from "../components/PageHeader";
 import { AppCard } from "../components/ui";
+import { BiometricSettingsPanel } from "../components/BiometricSettingsPanel";
 
 const configMenuItems: Array<{ to: string; icon: string; label: string; desc: string }> = [
   {
@@ -69,6 +70,7 @@ export function ConfiguracionPage() {
             {cards.map((item) => (
               <Box key={`${item.label}-${item.to}`}>{ConfigMenuCard(item)}</Box>
             ))}
+            <BiometricSettingsPanel />
           </Grid>
         </AppCard>
       </Box>

@@ -511,7 +511,7 @@ export function HomePage() {
                 </Flex>
                 <Heading {...cardTitleProps}>Configuración</Heading>
                 <Text {...cardDescProps}>
-                  Tienda online, equipos ASIC, setup y garantías
+                  Acceso con la cara, tienda online, equipos ASIC, setup y garantías
                   {roleNorm(user?.role) === "admin_a" || roleNorm(user?.role) === "admin_b" ? "; usuarios" : ""}
                 </Text>
               </AppCard>
