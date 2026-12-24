@@ -77,7 +77,10 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:
 .proj-t td.b{color:var(--accent);font-weight:700}
 .proj-t tr.top td{background:rgba(47,214,143,.06)}
 /* Mi cartera */
-.pf-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-bottom:14px}
+.pf-bar{display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+.pf-groups{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px}
+.pf-groups .sub{font-size:12px}
+.pf-groups input{width:140px;font-size:13px}
 .pf-acc{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .pf-acc strong{font:600 14px var(--f-mono);color:var(--fg)}
 .pf-empty{padding:18px;border:1px dashed var(--line2);border-radius:var(--r-md);margin-bottom:12px}
@@ -560,6 +563,16 @@ footer{border-top:1px solid var(--line);padding-top:14px}
       <div class="pf-acc"><span class="sub">Cuenta</span><strong id="pf-acc-name">Cargando tu usuario…</strong></div>
       <div class="tabs" id="pf-coins" aria-label="Moneda de la cartera"></div>
     </div>
+    <div class="pf-groups">
+      <span class="sub">Grupo</span>
+      <div class="tabs" id="pf-wallets" aria-label="Grupo de la cartera"></div>
+      <button type="button" class="btn" id="pf-wallet-add">Nuevo grupo</button>
+      <span id="pf-wallet-new" hidden>
+        <input id="pf-wallet-name" maxlength="20" placeholder="BINANCE" autocomplete="off">
+        <button type="button" class="btn on" id="pf-wallet-ok">Agregar</button>
+      </span>
+    </div>
+    <p class="hint" id="pf-wallet-hint" style="margin:-6px 0 12px">Cada grupo se calcula por separado. Todas suma los grupos y no mezcla sus promedios.</p>
     <div class="pf-empty" id="pf-empty" hidden>
       <div class="ph" id="pf-empty-t">Todavía no cargaste operaciones</div>
       <div class="sub" id="pf-empty-d">Esta cartera es solo de tu usuario. Cargá compras y ventas de BTC u otra moneda; otro usuario no las ve.</div>
@@ -584,8 +597,9 @@ footer{border-top:1px solid var(--line);padding-top:14px}
       <div class="seg" id="pf-type" role="radiogroup" aria-label="Tipo de operación"><button type="button" data-t="buy" class="on">Compra</button><button type="button" data-t="sell">Venta</button></div>
       <div class="pf-2">
         <label>Fecha<input id="pf-date" type="date" required></label>
-        <label>Moneda<select id="pf-coin"></select></label>
+        <label>Grupo<select id="pf-wallet"></select></label>
       </div>
+      <label>Moneda<select id="pf-coin"></select></label>
       <label id="pf-coin-other-l" hidden>Otra moneda<input id="pf-coin-other" maxlength="12" placeholder="PEPE" autocomplete="off"></label>
       <label>Monto en USD<input id="pf-usd" type="number" min="0" step="any" placeholder="100" inputmode="decimal"></label>
       <label>Precio de la moneda <span class="pf-now"><button type="button" class="lnk" id="pf-px-now">usar precio actual</button></span><input id="pf-price" type="number" min="0" step="any" placeholder="61500" inputmode="decimal"></label>
@@ -596,10 +610,10 @@ footer{border-top:1px solid var(--line);padding-top:14px}
     </form>
     <details class="pf-io">
       <summary>Importar desde Excel o exportar</summary>
-      <p class="sub">Copiá en tu Excel las columnas <b>Fecha, Moneda, Tipo, Cant Monedas, Monto USD, Precio</b> (con los títulos) y pegalas acá. También sirve un archivo .csv. Si ya las tenías en el archivo local, exportalas desde ahí e importalas acá: quedan en tu usuario.</p>
-      <textarea id="pf-paste" rows="5" placeholder="Fecha&#9;Moneda&#9;Tipo&#9;Cant Monedas&#9;Monto USD&#9;Precio&#10;28/10/2025&#9;BTC&#9;Compra&#9;0,00043&#9;-$ 49,01&#9;113.981"></textarea>
+      <p class="sub">Copiá en tu Excel las columnas <b>Fecha, Moneda, Tipo, Cant Monedas, Monto USD, Precio</b> y, si querés, <b>Grupo</b> (con los títulos) y pegalas acá. También sirve un archivo .csv. Si no ponés grupo, entra al grupo elegido en el formulario. Si ya las tenías en el archivo local, exportalas desde ahí e importalas acá: quedan en tu usuario.</p>
+      <textarea id="pf-paste" rows="5" placeholder="Fecha&#9;Moneda&#9;Tipo&#9;Cant Monedas&#9;Monto USD&#9;Precio&#9;Grupo&#10;28/10/2025&#9;BTC&#9;Compra&#9;0,00043&#9;-$ 49,01&#9;113.981&#9;BLOCKCHAIN"></textarea>
       <div class="pf-actions"><button class="btn on" type="button" id="pf-import">Importar pegado</button><label class="btn" for="pf-file">Importar .csv</label><input type="file" id="pf-file" accept=".csv,.txt,.tsv" hidden></div>
-      <div class="pf-actions"><button class="btn" type="button" id="pf-export">Exportar CSV</button><button class="btn" type="button" id="pf-wipe">Borrar operaciones de esta cuenta</button></div>
+      <div class="pf-actions"><button class="btn" type="button" id="pf-export">Exportar CSV</button><button class="btn" type="button" id="pf-wipe">Borrar operaciones de este grupo</button></div>
       <div class="pf-msg" id="pf-io-msg" role="status"></div>
     </details>
   </section>
@@ -1977,9 +1991,11 @@ async function initCycle(){
 }
 
 /* ================= MI CARTERA ================= */
-// Cada cuenta (email) guarda sus operaciones en este navegador: { id, date:"AAAA-MM-DD", coin, type:"buy"|"sell", qty, usd, price, ts }
+// Cada cuenta (email) guarda sus operaciones en este navegador: { id, date:"AAAA-MM-DD", coin, wallet, type:"buy"|"sell", qty, usd, price, ts }
 // Método de costo promedio: comprar suma cantidad y costo; vender saca cantidad al costo promedio y deja el resultado como ganancia realizada.
-const PF={acc:null, coin:"BTC", ops:[], hist:{}, editId:null, type:"buy", qtyManual:false};
+// Cada grupo (BLOCKCHAIN, PREX, u otro) lleva su propio promedio. Las operaciones viejas, sin grupo, quedan en BLOCKCHAIN.
+const PF_WALLETS_BASE=["BLOCKCHAIN","PREX"];
+const PF={acc:null, coin:"BTC", wallet:"BLOCKCHAIN", wallets:PF_WALLETS_BASE.slice(), ops:[], hist:{}, editId:null, type:"buy", qtyManual:false};
 const pfKey=e=>"mtc-pf-"+e.toLowerCase();
 const pfAccounts=()=>store.get("mtc-pf-accounts",[]);
 const validEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
@@ -1988,8 +2004,9 @@ const fDia=iso=>{ const [y,m,d]=iso.split("-"); return `${+d}/${+m}/${y}`; };
 function pfOpen(email){
   email=email.trim().toLowerCase(); const accs=pfAccounts(); if(!accs.includes(email)){ accs.push(email); store.set("mtc-pf-accounts",accs); }
   PF.acc=email; PF.ops=store.get(pfKey(email),[]); store.set("mtc-pf-current",email);
+  pfTagWallets();
   const coins=[...new Set(PF.ops.map(o=>o.coin))]; if(coins.length&&!coins.includes(PF.coin)) PF.coin=coins[0];
-  pfRender(true);
+  pfFillWallets(); pfRender(true);
 }
 let pfSaveTimer=null;
 function pfSave(){
@@ -2001,7 +2018,7 @@ function pfSave(){
 async function pfPush(){
   if(!PF.acc) return;
   try{
-    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs:{coin:PF.coin,ops:PF.ops}})});
+    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs:{coin:PF.coin,wallet:PF.wallet,wallets:PF.wallets,ops:PF.ops}})});
     if(!r.ok) console.warn("cartera", r.status);
   }catch(e){ console.warn("cartera", e); }
 }
@@ -2019,12 +2036,38 @@ async function pfBoot(){
     if(r.ok){ const body=await r.json(); remote=body.prefs; }
   }catch(e){ console.warn(e); }
   const local=store.get(pfKey(email),[]);
-  if(remote && Array.isArray(remote.ops)){ PF.ops=remote.ops; if(remote.coin) PF.coin=remote.coin; }
-  else if(Array.isArray(local) && local.length){ PF.ops=local; pfPush(); }
+  if(remote && Array.isArray(remote.ops)){ PF.ops=remote.ops; if(remote.coin) PF.coin=remote.coin; if(remote.wallet) PF.wallet=remote.wallet==="ALL"?"ALL":pfNormWallet(remote.wallet); if(Array.isArray(remote.wallets)) PF.wallets=remote.wallets.map(pfNormWallet); }
+  else if(Array.isArray(local) && local.length){ PF.ops=local; }
   else PF.ops=[];
+  const tagged=pfTagWallets();
+  if(tagged || (!(remote && Array.isArray(remote.ops)) && Array.isArray(local) && local.length)) pfPush();
   const coins=[...new Set(PF.ops.map(o=>o.coin))]; if(coins.length && !coins.includes(PF.coin)) PF.coin=coins[0];
-  pfFillCoins(); pfRender(true);
+  pfFillCoins(); pfFillWallets(); pfRender(true);
 }
+function pfNormWallet(w){
+  const s=String(w||"").trim().toUpperCase().replace(/[^A-Z0-9 _-]/g,"").replace(/\s+/g," ").slice(0,20).trim();
+  return s && s!=="ALL" && s!=="TODAS" ? s : "BLOCKCHAIN";
+}
+function pfOpWallet(o){ return pfNormWallet(o&&o.wallet); }
+function pfWalletChoices(){
+  const held=[...new Set((PF.ops||[]).map(pfOpWallet))];
+  return [...new Set([...PF_WALLETS_BASE, ...(PF.wallets||[]).map(pfNormWallet), ...held])];
+}
+function pfTagWallets(){
+  let changed=false;
+  (PF.ops||[]).forEach(o=>{ const w=pfOpWallet(o); if(o.wallet!==w){ o.wallet=w; changed=true; } });
+  const names=pfWalletChoices();
+  if(names.join("|")!==(PF.wallets||[]).join("|")){ PF.wallets=names; changed=true; }
+  if(PF.wallet!=="ALL" && !names.includes(PF.wallet)) PF.wallet="BLOCKCHAIN";
+  return changed;
+}
+function pfFillWallets(){
+  const sel=$("pf-wallet"); if(!sel) return;
+  const names=pfWalletChoices();
+  const cur=PF.wallet==="ALL" ? (sel.value && names.includes(sel.value) ? sel.value : "BLOCKCHAIN") : PF.wallet;
+  sel.innerHTML=names.map(w=>`<option${w===cur?" selected":""}>${w}</option>`).join("");
+}
+function pfWalletLabel(){ return PF.wallet==="ALL"?"Todas":PF.wallet; }
 function pfCoinColor(c){ return COINCOL[c]||"#f7931a"; }
 function pfCoinChoices(){
   const held=[...new Set(PF.ops.map(o=>o.coin))].filter(Boolean);
@@ -2041,13 +2084,21 @@ function pfSelectedCoin(){
   if($("pf-coin").value!=="OTRA") return $("pf-coin").value;
   return ($("pf-coin-other").value||"").trim().toUpperCase().replace(/[^A-Z0-9]/g,"");
 }
-function pfCalc(coin){
-  const ops=PF.ops.filter(o=>o.coin===coin).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+function pfCalcOne(coin, wallet){
+  const ops=PF.ops.filter(o=>o.coin===coin && pfOpWallet(o)===wallet).slice().sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
   let q=0,cost=0,real=0,inv=0; const rows=[];
   ops.forEach(o=>{
     if(o.type==="buy"){ q+=o.qty; cost+=o.usd; inv+=o.usd; rows.push({o,avg:cost/q,q,real:null}); }
     else { const avg=q>0?cost/q:0, sq=Math.min(o.qty,q), r=(o.usd*(sq/o.qty))-sq*avg; real+=r; cost-=sq*avg; q-=sq; if(q<1e-12){ q=0; cost=0; } rows.push({o,avg:q>0?cost/q:avg,q,real:r}); }
   });
+  return {ops,rows,q,cost,avg:q>0?cost/q:0,real,inv};
+}
+function pfCalc(coin){
+  if(PF.wallet!=="ALL") return pfCalcOne(coin, PF.wallet);
+  const parts=pfWalletChoices().map(w=>pfCalcOne(coin,w));
+  const ops=parts.flatMap(k=>k.ops).sort((a,b)=>a.date.localeCompare(b.date)||a.ts-b.ts);
+  const rows=parts.flatMap(k=>k.rows).sort((a,b)=>a.o.date.localeCompare(b.o.date)||a.o.ts-b.o.ts);
+  const q=parts.reduce((s,k)=>s+k.q,0), cost=parts.reduce((s,k)=>s+k.cost,0), real=parts.reduce((s,k)=>s+k.real,0), inv=parts.reduce((s,k)=>s+k.inv,0);
   return {ops,rows,q,cost,avg:q>0?cost/q:0,real,inv};
 }
 function pfPrice(coin){ return S.px[coin]||null; }
@@ -2056,19 +2107,23 @@ function pfPrice(coin){ return S.px[coin]||null; }
 function pfRenderHead(){
   const name=$("pf-acc-name"); if(name) name.textContent=PF.acc||"Sin sesión";
   const tag=$("pf-acc-tag"); if(tag&&PF.acc) tag.textContent=PF.acc;
-  if(!PF.acc){ $("pf-empty").hidden=false; $("pf-empty-t").textContent="Iniciá sesión"; $("pf-empty-d").textContent="La cartera se guarda en el usuario con el que entraste."; $("pf-stats").innerHTML=""; return; }
+  if(!PF.acc){ $("pf-empty").hidden=false; $("pf-empty-t").textContent="Iniciá sesión"; $("pf-empty-d").textContent="La cartera se guarda en el usuario con el que entraste."; $("pf-stats").innerHTML=""; if($("pf-wallets")) $("pf-wallets").innerHTML=""; return; }
   $("pf-empty").hidden=PF.ops.length>0;
-  if(!PF.ops.length){ $("pf-empty-t").textContent="Todavía no cargaste operaciones"; $("pf-empty-d").textContent="Esta cartera es solo de "+PF.acc+". Cargá compras y ventas de BTC u otra moneda; otro usuario no las ve."; }
+  if(!PF.ops.length){ $("pf-empty-t").textContent="Todavía no cargaste operaciones"; $("pf-empty-d").textContent="Esta cartera es solo de "+PF.acc+". Cargá compras y ventas de BTC u otra moneda, en BLOCKCHAIN, PREX u otro grupo; otro usuario no las ve."; }
   const held=[...new Set(PF.ops.map(o=>o.coin))].filter(Boolean);
   const coins=[...PF_COINS, ...held.filter(c=>!PF_COINS.includes(c))];
   if(PF.coin && !coins.includes(PF.coin)) coins.push(PF.coin);
   const sig=coins.join(",")+"|"+PF.coin;
   if(sig!==pfRenderHead.sig){ pfRenderHead.sig=sig; $("pf-coins").innerHTML=coins.map(c=>`<button data-c="${c}" class="${c===PF.coin?"on":""}">${c}</button>`).join(""); }
+  const wallets=["ALL",...pfWalletChoices()];
+  const wsig=wallets.join(",")+"|"+PF.wallet;
+  if(wsig!==pfRenderHead.wsig){ pfRenderHead.wsig=wsig; $("pf-wallets").innerHTML=wallets.map(w=>`<button data-w="${w}" class="${w===PF.wallet?"on":""}">${w==="ALL"?"Todas":w}</button>`).join(""); }
+  const hint=$("pf-wallet-hint"); if(hint) hint.textContent=PF.wallet==="ALL"?"Todas suma los grupos. El promedio de cada grupo se calcula aparte y después se junta.":"Estás viendo solo "+PF.wallet+". Las operaciones de los otros grupos no entran en estos números.";
   pfNeedPrice(PF.coin);
   if(!PF.acc){ $("pf-stats").innerHTML=""; return; }
   const k=pfCalc(PF.coin), p=pfPrice(PF.coin), val=p?k.q*p:null, un=val!=null?val-k.cost:null, unPct=k.cost>0&&un!=null?un/k.cost*100:null;
   const st=(l,v,d,cl)=>`<div class="stat"><div class="l">${l}</div><div class="v ${cl||""}">${v}</div><div class="d">${d}</div></div>`;
-  $("pf-stats").innerHTML= !k.ops.length? st("Cuenta",esc(PF.acc),"todavía no cargaste operaciones de "+PF.coin) : [
+  $("pf-stats").innerHTML= !k.ops.length? st("Cuenta",esc(PF.acc),"todavía no cargaste operaciones de "+PF.coin+" en "+pfWalletLabel()) : [
     st("Tenencia",`${fmtN(k.q,k.q<1?6:4)} ${PF.coin}`,`${k.rows.filter(r=>r.o.type==="buy").length} compras · ${k.rows.filter(r=>r.o.type==="sell").length} ventas`),
     st("Precio promedio","$"+fmtP(k.avg),`invertido neto ${fmtN(k.cost,2)}`,"warn"),
     st("Precio actual",p?"$"+fmtP(p):"—",p&&k.avg?`${fmtPct((p/k.avg-1)*100,1)} contra tu promedio`:"esperando precio en vivo"),
@@ -2085,38 +2140,41 @@ function pfFormCalc(src){
   if(!PF.qtyManual && u>0 && p>0) $("pf-qty").value=+(u/p).toFixed(8);
   const qq=parseFloat($("pf-qty").value);
   let msg="";
-  if(u>0&&qq>0){ const eff=u/qq; const k=pfCalc(pfSelectedCoin());
-    if(PF.type==="buy"){ const na=(k.cost+u)/(k.q+qq); msg=`Precio efectivo <b>${fmtP(eff)}</b>${p>0&&Math.abs(eff/p-1)>.003?` (${fmtPct((eff/p-1)*100,2)} de comisión o diferencia)`:""}. Tu promedio pasa de <b>${fmtP(k.avg||eff)}</b> a <b class="${na<k.avg?"up":"down"}">${fmtP(na)}</b>.`; }
-    else { const r=u-qq*k.avg; msg= qq>k.q+1e-12? `<span class="down">Tenés ${fmtN(k.q,6)} ${pfSelectedCoin()}: no podés vender ${fmtN(qq,6)}.</span>` : `Resultado de esta venta: <b class="${r>=0?"up":"down"}">${r>=0?"+":"−"}${fmtN(Math.abs(r),2)}</b> (vendés a ${fmtP(eff)} con promedio ${fmtP(k.avg)}).`; } }
+  if(u>0&&qq>0){ const eff=u/qq; const k=pfCalcOne(pfSelectedCoin(), pfFormWallet());
+    if(PF.type==="buy"){ const na=(k.cost+u)/(k.q+qq); msg=`Precio efectivo <b>${fmtP(eff)}</b>${p>0&&Math.abs(eff/p-1)>.003?` (${fmtPct((eff/p-1)*100,2)} de comisión o diferencia)`:""}. En <b>${esc(pfFormWallet())}</b> tu promedio pasa de <b>${fmtP(k.avg||eff)}</b> a <b class="${na<k.avg?"up":"down"}">${fmtP(na)}</b>.`; }
+    else { const r=u-qq*k.avg; msg= qq>k.q+1e-12? `<span class="down">En ${esc(pfFormWallet())} tenés ${fmtN(k.q,6)} ${pfSelectedCoin()}: no podés vender ${fmtN(qq,6)}.</span>` : `Resultado de esta venta en ${esc(pfFormWallet())}: <b class="${r>=0?"up":"down"}">${r>=0?"+":"−"}${fmtN(Math.abs(r),2)}</b> (vendés a ${fmtP(eff)} con promedio ${fmtP(k.avg)}).`; } }
   $("pf-preview").innerHTML=msg;
 }
 function pfSetType(t){ PF.type=t; $("pf-type").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.t===t)); $("pf-submit").textContent=PF.editId?"Guardar cambios":t==="buy"?"Agregar compra":"Agregar venta"; pfFormCalc(); }
+function pfFormWallet(){ const sel=$("pf-wallet"); return pfNormWallet(sel&&sel.value); }
 function pfResetForm(){ PF.editId=null; PF.qtyManual=false; $("pf-usd").value=""; $("pf-price").value=""; $("pf-qty").value=""; $("pf-date").value=todayISO(); $("pf-cancel").hidden=true; pfSetType(PF.type); $("pf-preview").innerHTML=""; }
 function pfSubmit(e){
   e.preventDefault(); const msg=$("pf-msg"); msg.className="pf-msg err";
   if(!PF.acc){ msg.textContent="Tu sesión no está disponible. Volvé a entrar al sistema."; return; }
-  const date=$("pf-date").value, coin=pfSelectedCoin(), u=parseFloat($("pf-usd").value), p=parseFloat($("pf-price").value); let q=parseFloat($("pf-qty").value);
+  const date=$("pf-date").value, coin=pfSelectedCoin(), wallet=pfFormWallet(), u=parseFloat($("pf-usd").value), p=parseFloat($("pf-price").value); let q=parseFloat($("pf-qty").value);
   if(!date){ msg.textContent="Falta la fecha."; return; }
+  if(!wallet){ msg.textContent="Elegí el grupo."; return; }
   if(!(u>0)){ msg.textContent="Escribí el monto en USD."; $("pf-usd").focus(); return; }
   if(!(q>0) && p>0) q=u/p;
   if(!(q>0)){ msg.textContent="Escribí el precio o la cantidad recibida."; $("pf-price").focus(); return; }
-  const op={id:PF.editId||uid()+Date.now(),date,coin,type:PF.type,qty:q,usd:u,price:p>0?p:u/q,ts:Date.now()};
-  if(PF.type==="sell"){ const k=pfCalc(coin); const had=PF.editId?k.q+(PF.ops.find(o=>o.id===PF.editId)?.type==="sell"?PF.ops.find(o=>o.id===PF.editId).qty:0):k.q; if(q>had+1e-9){ msg.textContent=`Tenés ${fmtN(had,6)} ${coin}: no alcanza para vender ${fmtN(q,6)}.`; return; } }
+  const op={id:PF.editId||uid()+Date.now(),date,coin,wallet,type:PF.type,qty:q,usd:u,price:p>0?p:u/q,ts:Date.now()};
+  if(PF.type==="sell"){ const k=pfCalcOne(coin, wallet); const prev=PF.editId?PF.ops.find(o=>o.id===PF.editId):null; const had=prev&&prev.type==="sell"&&prev.coin===coin&&pfOpWallet(prev)===wallet?k.q+prev.qty:k.q; if(q>had+1e-9){ msg.textContent=`En ${wallet} tenés ${fmtN(had,6)} ${coin}: no alcanza para vender ${fmtN(q,6)}.`; return; } }
   if(PF.editId){ const i=PF.ops.findIndex(o=>o.id===PF.editId); if(i>=0){ op.ts=PF.ops[i].ts; PF.ops[i]=op; } } else PF.ops.push(op);
-  pfSave(); PF.coin=coin; msg.className="pf-msg ok"; msg.textContent=PF.editId?"Operación actualizada.":`${PF.type==="buy"?"Compra":"Venta"} agregada: ${fmtN(q,6)} ${coin} por ${fmtN(u,2)}.`;
-  pfResetForm(); pfRender(true);
+  if(!PF.wallets.includes(wallet)) PF.wallets.push(wallet);
+  pfSave(); PF.coin=coin; if(PF.wallet!=="ALL") PF.wallet=wallet; msg.className="pf-msg ok"; msg.textContent=PF.editId?"Operación actualizada.":`${PF.type==="buy"?"Compra":"Venta"} agregada en ${wallet}: ${fmtN(q,6)} ${coin} por ${fmtN(u,2)}.`;
+  pfResetForm(); pfFillWallets(); pfRender(true);
 }
 function pfEdit(id){ const o=PF.ops.find(x=>x.id===id); if(!o) return; PF.editId=id; PF.qtyManual=true;
-  $("pf-date").value=o.date; $("pf-coin").value=pfCoinListHas(o.coin)?o.coin:"OTRA"; if($("pf-coin").value==="OTRA"){ $("pf-coin-other").value=o.coin; $("pf-coin-other-l").hidden=false; } $("pf-usd").value=+o.usd.toFixed(2); $("pf-price").value=+Number(o.price).toFixed(Math.max(2,pxd(o.price))); $("pf-qty").value=+o.qty.toFixed(8);
+  $("pf-date").value=o.date; pfFillWallets(); $("pf-wallet").value=pfOpWallet(o); $("pf-coin").value=pfCoinListHas(o.coin)?o.coin:"OTRA"; if($("pf-coin").value==="OTRA"){ $("pf-coin-other").value=o.coin; $("pf-coin-other-l").hidden=false; } $("pf-usd").value=+o.usd.toFixed(2); $("pf-price").value=+Number(o.price).toFixed(Math.max(2,pxd(o.price))); $("pf-qty").value=+o.qty.toFixed(8);
   $("pf-cancel").hidden=false; pfSetType(o.type); $("sec-pf-form").scrollIntoView({behavior:"smooth",block:"start"}); }
 
 /* --- tabla de operaciones --- */
 function pfRenderOps(){
-  const k=pfCalc(PF.coin); $("pf-ops-tag").textContent=PF.acc?`${PF.acc} · ${PF.coin} · ${k.ops.length} operaciones`:"";
-  if(!k.ops.length){ $("pf-ops").innerHTML=`<tbody><tr><td class="sub">${PF.acc?"Todavía no hay operaciones. Cargalas con el formulario o pegalas desde tu Excel.":"Entrá al sistema para ver tu cartera."}</td></tr></tbody>`; return; }
-  $("pf-ops").innerHTML=`<thead><tr><th>Fecha</th><th>Tipo</th><th class="r">Cantidad</th><th class="r">Monto USD</th><th class="r">Precio</th><th class="r">Promedio después</th><th class="r">Tenencia</th><th class="r">Resultado venta</th><th></th></tr></thead><tbody>`+
+  const k=pfCalc(PF.coin); $("pf-ops-tag").textContent=PF.acc?`${PF.acc} · ${PF.coin} · ${pfWalletLabel()} · ${k.ops.length} ${k.ops.length===1?"operación":"operaciones"}`:"";
+  if(!k.ops.length){ $("pf-ops").innerHTML=`<tbody><tr><td class="sub">${PF.acc?"Todavía no hay operaciones en "+pfWalletLabel()+". Cargalas con el formulario o pegalas desde tu Excel.":"Entrá al sistema para ver tu cartera."}</td></tr></tbody>`; return; }
+  $("pf-ops").innerHTML=`<thead><tr><th>Fecha</th><th>Grupo</th><th>Tipo</th><th class="r">Cantidad</th><th class="r">Monto USD</th><th class="r">Precio</th><th class="r">Promedio después</th><th class="r">Tenencia</th><th class="r">Resultado venta</th><th></th></tr></thead><tbody>`+
     k.rows.slice().reverse().map(r=>{ const o=r.o, eff=o.usd/o.qty;
-      return `<tr class="${o.type}"><td>${fDia(o.date)}</td><td><span class="pill ${o.type==="buy"?"b":"s"}">${o.type==="buy"?"Compra":"Venta"}</span></td><td class="v">${fmtN(o.qty,6)}</td><td class="v">${fmtN(o.usd,2)}</td>
+      return `<tr class="${o.type}"><td>${fDia(o.date)}</td><td>${esc(pfOpWallet(o))}</td><td><span class="pill ${o.type==="buy"?"b":"s"}">${o.type==="buy"?"Compra":"Venta"}</span></td><td class="v">${fmtN(o.qty,6)}</td><td class="v">${fmtN(o.usd,2)}</td>
       <td class="v">${fmtP(o.price)}${Math.abs(eff/o.price-1)>.003?`<br><span class="sub">efectivo ${fmtP(eff)}</span>`:""}</td><td class="v" style="color:var(--accent)">${fmtP(r.avg)}</td><td class="v">${fmtN(r.q,6)}</td>
       <td class="v ${r.real==null?"":r.real>=0?"up":"down"}">${r.real==null?"":(r.real>=0?"+":"−")+"$"+fmtN(Math.abs(r.real),2)}</td>
       <td><div class="act"><button data-e="${o.id}" title="Editar">Editar</button><button data-d="${o.id}" title="Borrar">Borrar</button></div></td></tr>`; }).join("")+`</tbody>`;
@@ -2138,16 +2196,32 @@ function pfSeries(k,hist,p){
     const px= ix===hist.length-1&&p? p : h.c; if(q>0||real) out.push({t:h.t,day,px,avg:q>0?cost/q:null,q,cost,pnl:q*px-cost+real}); });
   return out;
 }
+function pfSeriesAll(coin,hist,p){
+  const parts=pfWalletChoices().map(w=>pfCalcOne(coin,w)).filter(k=>k.ops.length).map(k=>pfSeries(k,hist,p));
+  if(!parts.length) return [];
+  const out=[];
+  hist.forEach((h,ix)=>{
+    const day=new Date(h.t).toISOString().slice(0,10);
+    let q=0,cost=0,pnl=0,any=false,px=ix===hist.length-1&&p?p:h.c;
+    parts.forEach(ser=>{
+      let last=null; for(let i=0;i<ser.length;i++){ if(ser[i].day<=day) last=ser[i]; else break; }
+      if(!last) return;
+      any=true; q+=last.q; cost+=last.cost; pnl+=last.pnl; px=last.px;
+    });
+    if(any) out.push({t:h.t,day,px,avg:q>0?cost/q:null,q,cost,pnl});
+  });
+  return out;
+}
 async function pfRenderCharts(){
   if(pfRenderCharts.busy) return;
   pfRenderCharts.busy=true;
   try{ await pfDrawCharts(); } finally { pfRenderCharts.busy=false; }
 }
 async function pfDrawCharts(){
-  const el=$("pf-chart"), k=pfCalc(PF.coin); $("pf-chart-tag").textContent=PF.coin+" · diario";
-  if(!k.ops.length){ el.innerHTML='<div class="sub" style="padding:40px 0;text-align:center">Cargá operaciones para ver el gráfico.</div>'; $("pf-pnl").innerHTML='<div class="sub">Sin datos todavía.</div>'; return; }
+  const el=$("pf-chart"), k=pfCalc(PF.coin); $("pf-chart-tag").textContent=PF.coin+" · "+pfWalletLabel()+" · diario";
+  if(!k.ops.length){ el.innerHTML='<div class="sub" style="padding:40px 0;text-align:center">Cargá operaciones de '+esc(pfWalletLabel())+' para ver el gráfico.</div>'; $("pf-pnl").innerHTML='<div class="sub">Sin datos todavía.</div>'; return; }
   let hist; try{ hist=await pfHistory(PF.coin,k.ops[0].date); }catch(e){ el.innerHTML='<div class="sub">No se pudo cargar el historial de precios de Binance.</div>'; return; }
-  const ser=pfSeries(k,hist,pfPrice(PF.coin)); if(ser.length<2){ el.innerHTML='<div class="sub">Necesito al menos 2 días de historia para dibujar.</div>'; return; }
+  const ser=PF.wallet==="ALL"?pfSeriesAll(PF.coin,hist,pfPrice(PF.coin)):pfSeries(k,hist,pfPrice(PF.coin)); if(ser.length<2){ el.innerHTML='<div class="sub">Necesito al menos 2 días de historia para dibujar.</div>'; return; }
   // --- gráfico de precio contra promedio: llena el alto que deja el formulario de al lado ---
   const W=Math.max(300,el.clientWidth), mob=W<640, H=Math.max(mob?340:480, el.clientHeight||0), pl=8, pr=mob?58:72, pt=36, pb=32;
   const coinCol=pfCoinColor(PF.coin);
@@ -2174,7 +2248,7 @@ async function pfDrawCharts(){
     const t=Date.parse(o.date+"T00:00:00Z"); if(t>t1+864e5) return;
     const x=X(Math.min(Math.max(t,t0),t1)), y=Y(o.usd/o.qty), r=6+Math.sqrt(o.usd/maxU)*18;
     const buy=o.type==="buy", col=buy?coinCol:"#ff5c6a";
-    g+=`<g><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" fill-opacity="${buy?0.92:0.82}" stroke="#fff" stroke-opacity=".92" stroke-width="1.6"><title>${buy?"Compra":"Venta"} ${fDia(o.date)} · ${fmtN(o.usd,0)} USD a ${fmtP(o.usd/o.qty)}</title></circle>`;
+    g+=`<g><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" fill-opacity="${buy?0.92:0.82}" stroke="#fff" stroke-opacity=".92" stroke-width="1.6"><title>${buy?"Compra":"Venta"} ${esc(pfOpWallet(o))} ${fDia(o.date)} · ${fmtN(o.usd,0)} USD a ${fmtP(o.usd/o.qty)}</title></circle>`;
     if(buy) g+=`<circle cx="${x}" cy="${y}" r="${Math.max(1.6,r*.22)}" fill="#fff" fill-opacity=".9"/>`;
     g+=`</g>`;
   });
@@ -2280,7 +2354,7 @@ function pfParse(text){
   const sep=lines.some(l=>l.includes("\t"))?"\t":(lines[0].split(";").length>=lines[0].split(",").length?";":",");
   const head=lines[0].split(sep).map(h=>h.trim().toLowerCase()); const has=head.some(h=>/fecha|date/.test(h));
   const fi=re=>head.findIndex(h=>re.test(h));
-  const ix= has? {f:fi(/fecha|date/),m:fi(/moneda|coin|activo|asset/),t:fi(/^tipo|type|side|operaci/),q:fi(/cant|qty|cantidad/),u:fi(/monto|usd|total|importe/),p:fi(/^precio|^price/)} : {f:0,m:1,t:2,q:3,u:4,p:5};
+  const ix= has? {f:fi(/fecha|date/),m:fi(/moneda|coin|activo|asset/),t:fi(/^tipo|type|side|operaci/),q:fi(/cant|qty|cantidad/),u:fi(/monto|usd|total|importe/),p:fi(/^precio|^price/),w:fi(/grupo|wallet|exchange|billetera/)} : {f:0,m:1,t:2,q:3,u:4,p:5,w:6};
   if(has) lines.shift();
   const out=[]; let skip=0;
   lines.forEach((l,i)=>{ const c=l.split(sep); const date=pfDateParse(c[ix.f]); if(!date){ skip++; return; }
@@ -2291,30 +2365,47 @@ function pfParse(text){
     if(u>0&&p>0){ const ex=u/p, d=pfDec(c[ix.q]); if(!(q>0)) q=ex; else if(d && Math.abs(q-ex)<=0.5*Math.pow(10,-d)+1e-12) q=ex; }
     if(!(u>0)&&q>0&&p>0) u=q*p;
     if(!(q>0&&u>0)){ skip++; return; }
-    out.push({id:uid()+Date.now()+"_"+i,date,coin,type,qty:q,usd:u,price:p>0?p:u/q,ts:Date.now()+i}); });
+    const wallet=pfNormWallet(ix.w>=0 && c[ix.w] ? c[ix.w] : (PF.wallet!=="ALL"?PF.wallet:pfFormWallet()));
+    out.push({id:uid()+Date.now()+"_"+i,date,coin,wallet,type,qty:q,usd:u,price:p>0?p:u/q,ts:Date.now()+i}); });
   return {out,skip};
 }
 function pfImport(text){
   const m=$("pf-io-msg"); m.className="pf-msg err";
   if(!PF.acc){ m.textContent="Tu sesión no está disponible. Volvé a entrar al sistema."; return; }
   const {out,skip}=pfParse(text); if(!out.length){ m.textContent="No encontré operaciones. Revisá que tenga Fecha, Tipo, Cantidad, Monto y Precio."; return; }
-  const key=o=>`${o.date}|${o.coin}|${o.type}|${o.usd.toFixed(2)}`, have=new Set(PF.ops.map(key)); const nw=out.filter(o=>!have.has(key(o)));
-  PF.ops.push(...nw); pfSave(); PF.coin=nw[0]?.coin||PF.coin;
+  const key=o=>`${o.date}|${o.coin}|${pfOpWallet(o)}|${o.type}|${o.usd.toFixed(2)}`, have=new Set(PF.ops.map(key)); const nw=out.filter(o=>!have.has(key(o)));
+  PF.ops.push(...nw); nw.forEach(o=>{ if(!PF.wallets.includes(pfOpWallet(o))) PF.wallets.push(pfOpWallet(o)); }); pfSave(); PF.coin=nw[0]?.coin||PF.coin; if(nw[0] && PF.wallet!=="ALL") PF.wallet=pfOpWallet(nw[0]); pfFillWallets();
   m.className="pf-msg ok"; m.textContent=`Importé ${nw.length} operaciones${out.length-nw.length?` (${out.length-nw.length} ya estaban)`:""}${skip?` · salteé ${skip} filas vacías o incompletas`:""}.`;
   $("pf-paste").value=""; pfRender(true);
 }
 function pfExport(){
   if(!PF.acc||!PF.ops.length) return;
-  const rows=["fecha;moneda;tipo;cantidad;monto_usd;precio"].concat(PF.ops.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>[o.date,o.coin,o.type==="buy"?"Compra":"Venta",o.qty.toFixed(8),o.usd.toFixed(2),o.price.toFixed(2)].join(";")));
+  const rows=["fecha;moneda;tipo;cantidad;monto_usd;precio;grupo"].concat(PF.ops.slice().sort((a,b)=>a.date.localeCompare(b.date)).map(o=>[o.date,o.coin,o.type==="buy"?"Compra":"Venta",o.qty.toFixed(8),o.usd.toFixed(2),o.price.toFixed(2),pfOpWallet(o)].join(";")));
   const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([rows.join("\n")],{type:"text/csv"})); a.download=`cartera-${PF.acc.replace(/[^a-z0-9.@_-]/gi,"_")}.csv`; document.body.appendChild(a); a.click(); a.remove();
   const m=$("pf-io-msg"); m.className="pf-msg ok"; m.textContent="Descargué el archivo CSV con tus operaciones.";
 }
 
 /* --- render general --- */
-function pfRender(full){ pfRenderHead(); pfRenderOps(); pfTools(); if(full){ pfRenderCharts(); pfDca(); } }
+function pfRender(full){ pfRenderHead(); pfRenderOps(); pfTools(); const wipe=$("pf-wipe"); if(wipe && !wipe.classList.contains("warn")) wipe.textContent=PF.wallet==="ALL"?"Borrar operaciones de todos los grupos":"Borrar operaciones de "+PF.wallet; if(full){ pfRenderCharts(); pfDca(); } }
+function pfAddWallet(){
+  const raw=($("pf-wallet-name").value||"").trim();
+  if(!raw){ $("pf-wallet-name").focus(); return; }
+  const name=pfNormWallet(raw);
+  if(!PF.wallets.includes(name)) PF.wallets.push(name);
+  PF.wallet=name;
+  $("pf-wallet-new").hidden=true; $("pf-wallet-name").value="";
+  pfFillWallets(); $("pf-wallet").value=name;
+  if(PF.acc) pfSave();
+  pfRender(true);
+}
 function initPf(){
-  pfFillCoins(); $("pf-date").value=todayISO();
+  pfFillCoins(); pfFillWallets(); $("pf-date").value=todayISO();
   $("pf-coins").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; PF.coin=b.dataset.c; pfFillCoins(); $("pf-coin").value=PF.coin; pfNeedPrice(PF.coin); pfRender(true); });
+  $("pf-wallets").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; PF.wallet=b.dataset.w; pfFillWallets(); if(PF.wallet!=="ALL") $("pf-wallet").value=PF.wallet; if(PF.acc) pfSave(); pfFormCalc(); pfRender(true); });
+  $("pf-wallet-add").addEventListener("click",()=>{ $("pf-wallet-new").hidden=false; $("pf-wallet-name").focus(); });
+  $("pf-wallet-ok").addEventListener("click",pfAddWallet);
+  $("pf-wallet-name").addEventListener("keydown",e=>{ if(e.key==="Enter"){ e.preventDefault(); pfAddWallet(); } });
+  $("pf-wallet").addEventListener("change",()=>pfFormCalc());
   $("pf-type").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) pfSetType(b.dataset.t); });
   ["pf-usd","pf-price"].forEach(id=>$(id).addEventListener("input",()=>pfFormCalc(id)));
   $("pf-qty").addEventListener("input",()=>pfFormCalc("qty"));
@@ -2330,8 +2421,9 @@ function initPf(){
   $("pf-file").addEventListener("change",e=>{ const f=e.target.files[0]; if(!f) return; const r=new FileReader(); r.onload=()=>pfImport(String(r.result)); r.readAsText(f); e.target.value=""; });
   $("pf-export").addEventListener("click",pfExport);
   $("pf-wipe").addEventListener("click",e=>{ const b=e.currentTarget; if(!PF.acc) return;
-    if(b.classList.contains("warn")){ PF.ops=[]; pfSave(); pfPush(); b.classList.remove("warn"); b.textContent="Borrar operaciones de esta cuenta"; pfRender(true); $("pf-io-msg").className="pf-msg ok"; $("pf-io-msg").textContent="Borré todas las operaciones de "+PF.acc+"."; }
-    else { b.classList.add("warn"); b.textContent=`¿Borrar las ${PF.ops.length} operaciones? Tocá de nuevo`; setTimeout(()=>{ b.classList.remove("warn"); b.textContent="Borrar operaciones de esta cuenta"; },5000); } });
+    const all=PF.wallet==="ALL", n=all?PF.ops.length:PF.ops.filter(o=>pfOpWallet(o)===PF.wallet).length;
+    if(b.classList.contains("warn")){ PF.ops=all?[]:PF.ops.filter(o=>pfOpWallet(o)!==PF.wallet); pfSave(); pfPush(); b.classList.remove("warn"); pfRender(true); $("pf-io-msg").className="pf-msg ok"; $("pf-io-msg").textContent=all?"Borré todas las operaciones de "+PF.acc+".":"Borré las operaciones de "+PF.wallet+"."; }
+    else { b.classList.add("warn"); b.textContent=all?`¿Borrar las ${n} operaciones de todos los grupos? Tocá de nuevo`:`¿Borrar las ${n} operaciones de ${PF.wallet}? Tocá de nuevo`; setTimeout(()=>{ b.classList.remove("warn"); pfRender(false); },5000); } });
   ["pf-target","pf-sell"].forEach(id=>$(id).addEventListener("input",pfTools));
   ["dca-amt","dca-freq","dca-n","dca-mode","dca-man"].forEach(id=>$(id).addEventListener("input",()=>pfDca()));
   pfBoot();
@@ -2771,7 +2863,7 @@ $("sec-desk").addEventListener("click", e=>{ const b=e.target.closest("[data-coi
 const TABS={
   resumen:{n:"Resumen",ids:["sec-hero","sec-map","sec-radar","sec-coins"],intro:""},
   operar:{n:"Operar",ids:["sec-desk"],intro:"Qué haría la mesa ahora, cómo está la tendencia y qué dice la estadística de corto, mediano y largo. El número es el mismo score del pulso (−100 a +100). No es una orden."},
-  cartera:{n:"Mi cartera",ids:["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"],intro:"Cargá tus compras y ventas: calcula solo tu precio promedio, tu ganancia o pérdida y cuánto comprar para promediar. Cada usuario tiene su propia cartera."},
+  cartera:{n:"Mi cartera",ids:["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"],intro:"Cargá tus compras y ventas por grupo, por ejemplo BLOCKCHAIN o PREX. Cada grupo tiene su propio promedio, y Todas muestra el total. Cada usuario tiene su propia cartera."},
   ciclo:{n:"Ciclo Bitcoin",ids:["sec-cyc","sec-cyc-proj","sec-cyc-chart","sec-cyc-read","sec-cyc-table"],intro:"En qué etapa del ciclo de 4 años estamos: días desde el halving, días de bear market, cuánto falta para el próximo halving y el próximo bull market."},
   etf:{n:"ETF e instituciones",ids:["sec-etf-all","sec-etf-funds","sec-treas"],intro:"Quién compra y quién vende: los flujos de cada ETF de Bitcoin y altcoins (BlackRock, Fidelity, Grayscale, ARK y el resto) y las empresas que acumulan BTC y ETH en su tesorería."},
   analisis:{n:"Análisis",ids:["sec-signal","sec-chart","sec-tech","sec-levels","sec-proj","sec-ob"],intro:"Detalle técnico de la moneda elegida: gráfico, indicadores, niveles de soporte y resistencia, y hasta dónde podría moverse el precio."},
