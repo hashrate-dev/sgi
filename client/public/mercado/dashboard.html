@@ -570,9 +570,9 @@ footer{border-top:1px solid var(--line);padding-top:14px}
     <h2>Tu precio promedio contra el precio de mercado <span class="tag" id="pf-chart-tag">BTC · diario</span></h2>
     <div id="pf-chart" class="pf-chart"><div class="sub" style="padding:40px 0;text-align:center">Cargá operaciones para ver el gráfico.</div></div>
     <div class="legend" style="margin-top:10px">
-      <span><i style="border-color:#f7931a;border-top-width:3px"></i>Precio de mercado</span>
+      <span><i id="pf-leg-px" style="border-color:#f7931a;border-top-width:3px"></i>Precio de mercado</span>
       <span><i style="border-color:#7ee0d6;border-top-style:dashed"></i>Tu precio promedio</span>
-      <span><b style="color:#f7931a">●</b> Compras, el tamaño es el monto</span>
+      <span><b id="pf-leg-buy" style="color:#f7931a">●</b> Compras, el tamaño es el monto</span>
       <span><b class="down">●</b> Ventas</span>
       <span><i style="border-top-width:8px;border-color:rgba(61,220,151,.45)"></i>Ganando</span>
       <span><i style="border-top-width:8px;border-color:rgba(255,107,110,.4)"></i>Perdiendo</span>
@@ -916,7 +916,8 @@ const SPOT_HOSTS = ["https://api.binance.com","https://data-api.binance.vision"]
 const WS_HOSTS = ["wss://stream.binance.com:9443","wss://data-stream.binance.vision"];
 const FAPI = "https://fapi.binance.com";
 const STABLES = new Set(["usdt","usdc","dai","fdusd","usde","usds","tusd","pyusd","usdd","busd","usd1","usdtb","bsc-usd","susds","susde","buidl","usdf","rlusd","usdg","usdx","frax","eurc","xaut","paxg","wbtc","weth","steth","wsteth","weeth","cbbtc","wbeth","reth","lbtc","solvbtc","jitosol","bnsol","msol","figr_heloc","leo"]);
-const COINCOL={BTC:"#f7931a",ETH:"#8b93ff",SOL:"#19e6a1",BNB:"#f3ba2f",XRP:"#b6c2d3",DOGE:"#d4b44a",ADA:"#4f8cff",AVAX:"#ff5a5f",LINK:"#4a7dff",SUI:"#5bb6ff",TON:"#22a8f0",LTC:"#c0c4cc"};
+const COINCOL={BTC:"#f7931a",ETH:"#8b93ff",SOL:"#19e6a1",BNB:"#f3ba2f",XRP:"#b6c2d3",DOGE:"#d4b44a",ADA:"#4f8cff",AVAX:"#ff5a5f",LINK:"#4a7dff",SUI:"#5bb6ff",TON:"#22a8f0",LTC:"#c0c4cc",ZEC:"#f4b728"};
+const PF_COINS=["BTC","SOL","ETH","XRP","ZEC"];
 let SEL = "BTC";
 const BOOT_T = Date.now();
 let spotHost = SPOT_HOSTS[0];
@@ -2024,12 +2025,17 @@ async function pfBoot(){
   const coins=[...new Set(PF.ops.map(o=>o.coin))]; if(coins.length && !coins.includes(PF.coin)) PF.coin=coins[0];
   pfFillCoins(); pfRender(true);
 }
+function pfCoinColor(c){ return COINCOL[c]||"#f7931a"; }
+function pfCoinChoices(){
+  const held=[...new Set(PF.ops.map(o=>o.coin))].filter(Boolean);
+  return [...new Set([...PF_COINS, ...COINS, ...held])];
+}
 function pfFillCoins(){
-  const extra=[...new Set(PF.ops.map(o=>o.coin))].filter(c=>c && !COINS.includes(c));
   const cur=$("pf-coin").value==="OTRA"?"OTRA":(PF.coin||"BTC");
-  $("pf-coin").innerHTML=[...COINS,...extra,"OTRA"].map(c=>`<option${c===cur?" selected":""}>${c}</option>`).join("");
+  $("pf-coin").innerHTML=[...pfCoinChoices(),"OTRA"].map(c=>`<option${c===cur?" selected":""}>${c}</option>`).join("");
   $("pf-coin-other-l").hidden=$("pf-coin").value!=="OTRA";
 }
+function pfNeedPrice(c){ if(c && !S.px[c]) pfPollExtra(c); }
 function pfCoinListHas(c){ return [...$("pf-coin").options].some(o=>o.value===c); }
 function pfSelectedCoin(){
   if($("pf-coin").value!=="OTRA") return $("pf-coin").value;
@@ -2053,9 +2059,12 @@ function pfRenderHead(){
   if(!PF.acc){ $("pf-empty").hidden=false; $("pf-empty-t").textContent="Iniciá sesión"; $("pf-empty-d").textContent="La cartera se guarda en el usuario con el que entraste."; $("pf-stats").innerHTML=""; return; }
   $("pf-empty").hidden=PF.ops.length>0;
   if(!PF.ops.length){ $("pf-empty-t").textContent="Todavía no cargaste operaciones"; $("pf-empty-d").textContent="Esta cartera es solo de "+PF.acc+". Cargá compras y ventas de BTC u otra moneda; otro usuario no las ve."; }
-  const coins=[...new Set(PF.ops.map(o=>o.coin))]; if(!coins.includes(PF.coin)) coins.unshift(PF.coin);
+  const held=[...new Set(PF.ops.map(o=>o.coin))].filter(Boolean);
+  const coins=[...PF_COINS, ...held.filter(c=>!PF_COINS.includes(c))];
+  if(PF.coin && !coins.includes(PF.coin)) coins.push(PF.coin);
   const sig=coins.join(",")+"|"+PF.coin;
   if(sig!==pfRenderHead.sig){ pfRenderHead.sig=sig; $("pf-coins").innerHTML=coins.map(c=>`<button data-c="${c}" class="${c===PF.coin?"on":""}">${c}</button>`).join(""); }
+  pfNeedPrice(PF.coin);
   if(!PF.acc){ $("pf-stats").innerHTML=""; return; }
   const k=pfCalc(PF.coin), p=pfPrice(PF.coin), val=p?k.q*p:null, un=val!=null?val-k.cost:null, unPct=k.cost>0&&un!=null?un/k.cost*100:null;
   const st=(l,v,d,cl)=>`<div class="stat"><div class="l">${l}</div><div class="v ${cl||""}">${v}</div><div class="d">${d}</div></div>`;
@@ -2098,7 +2107,7 @@ function pfSubmit(e){
   pfResetForm(); pfRender(true);
 }
 function pfEdit(id){ const o=PF.ops.find(x=>x.id===id); if(!o) return; PF.editId=id; PF.qtyManual=true;
-  $("pf-date").value=o.date; $("pf-coin").value=pfCoinListHas(o.coin)?o.coin:"OTRA"; if($("pf-coin").value==="OTRA"){ $("pf-coin-other").value=o.coin; $("pf-coin-other-l").hidden=false; } $("pf-usd").value=+o.usd.toFixed(2); $("pf-price").value=+o.price.toFixed(2); $("pf-qty").value=+o.qty.toFixed(8);
+  $("pf-date").value=o.date; $("pf-coin").value=pfCoinListHas(o.coin)?o.coin:"OTRA"; if($("pf-coin").value==="OTRA"){ $("pf-coin-other").value=o.coin; $("pf-coin-other-l").hidden=false; } $("pf-usd").value=+o.usd.toFixed(2); $("pf-price").value=+Number(o.price).toFixed(Math.max(2,pxd(o.price))); $("pf-qty").value=+o.qty.toFixed(8);
   $("pf-cancel").hidden=false; pfSetType(o.type); $("sec-pf-form").scrollIntoView({behavior:"smooth",block:"start"}); }
 
 /* --- tabla de operaciones --- */
@@ -2141,13 +2150,17 @@ async function pfDrawCharts(){
   const ser=pfSeries(k,hist,pfPrice(PF.coin)); if(ser.length<2){ el.innerHTML='<div class="sub">Necesito al menos 2 días de historia para dibujar.</div>'; return; }
   // --- gráfico de precio contra promedio: llena el alto que deja el formulario de al lado ---
   const W=Math.max(300,el.clientWidth), mob=W<640, H=Math.max(mob?340:480, el.clientHeight||0), pl=8, pr=mob?58:72, pt=36, pb=32;
+  const coinCol=pfCoinColor(PF.coin);
+  const legPx=$("pf-leg-px"), legBuy=$("pf-leg-buy");
+  if(legPx) legPx.style.borderColor=coinCol;
+  if(legBuy) legBuy.style.color=coinCol;
   const tradePx=k.ops.map(o=>o.usd/o.qty).filter(v=>v>0&&isFinite(v));
   const vals=ser.flatMap(s=>[s.px,s.avg].filter(v=>v!=null)).concat(tradePx);
   let lo=Math.min(...vals), hi=Math.max(...vals); const pd=(hi-lo)*.06||hi*.02; lo-=pd; hi+=pd;
   const t0=ser[0].t, t1=ser[ser.length-1].t, X=t=>pl+(t-t0)/(t1-t0||1)*(W-pl-pr), Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
   const axisPx=v=> v>=1000? fmtN(v/1000,v>=100000?0:1)+"k" : fmtP(v);
   let g=`<defs>${gradDef("pfg","#3ddc97",.22,.02)}${gradDef("pfr","#ff6b6e",.02,.2)}
-    <filter id="pf-glow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="2.2" flood-color="#f7931a" flood-opacity=".55"/></filter></defs>`;
+    <filter id="pf-glow" x="-20%" y="-20%" width="140%" height="140%"><feDropShadow dx="0" dy="0" stdDeviation="2.2" flood-color="${coinCol}" flood-opacity=".55"/></filter></defs>`;
   for(let i=0;i<=4;i++){ const v=lo+(hi-lo)*i/4, y=Y(v); g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.06)"/><text x="${W-6}" y="${y+4}" text-anchor="end">${axisPx(v)}</text>`; }
   const step=Math.max(1,Math.round(ser.length/(mob?4:6)));
   for(let i=0;i<ser.length;i+=step) g+=`<text x="${X(ser[i].t)}" y="${H-10}" text-anchor="middle">${new Date(ser[i].t).toLocaleDateString("es-AR",{day:"2-digit",month:"short",year:"2-digit",timeZone:"UTC"})}</text>`;
@@ -2155,18 +2168,18 @@ async function pfDrawCharts(){
   ser.forEach(s=>{ if(s.avg==null){ flush(); sign=null; return; } const sg=s.px>=s.avg; if(sign!==null&&sg!==sign){ run.push(s); flush(); } sign=sg; run.push(s); }); flush();
   let dA=""; ser.forEach((s,i)=>{ if(s.avg==null) return; const x=X(s.t), y=Y(s.avg); dA+= (dA&&ser[i-1]&&ser[i-1].avg!=null)? `H${x}V${y}` : `M${x} ${y}`; });
   g+=`<path d="${dA}" fill="none" stroke="#7ee0d6" stroke-width="2" stroke-dasharray="7 5" stroke-linecap="round"/>`;
-  g+=`<path d="${smoothPath(ser.map(s=>[X(s.t),Y(s.px)]),.12)}" fill="none" stroke="#f7931a" stroke-width="2.4" stroke-linejoin="round" filter="url(#pf-glow)"/>`;
+  g+=`<path d="${smoothPath(ser.map(s=>[X(s.t),Y(s.px)]),.12)}" fill="none" stroke="${coinCol}" stroke-width="2.4" stroke-linejoin="round" filter="url(#pf-glow)"/>`;
   const maxU=Math.max(...k.ops.map(o=>o.usd),1);
   [...k.ops].sort((a,b)=>b.usd-a.usd).forEach(o=>{
     const t=Date.parse(o.date+"T00:00:00Z"); if(t>t1+864e5) return;
     const x=X(Math.min(Math.max(t,t0),t1)), y=Y(o.usd/o.qty), r=6+Math.sqrt(o.usd/maxU)*18;
-    const buy=o.type==="buy", col=buy?"#f7931a":"#ff5c6a";
+    const buy=o.type==="buy", col=buy?coinCol:"#ff5c6a";
     g+=`<g><circle cx="${x}" cy="${y}" r="${r}" fill="${col}" fill-opacity="${buy?0.92:0.82}" stroke="#fff" stroke-opacity=".92" stroke-width="1.6"><title>${buy?"Compra":"Venta"} ${fDia(o.date)} · ${fmtN(o.usd,0)} USD a ${fmtP(o.usd/o.qty)}</title></circle>`;
     if(buy) g+=`<circle cx="${x}" cy="${y}" r="${Math.max(1.6,r*.22)}" fill="#fff" fill-opacity=".9"/>`;
     g+=`</g>`;
   });
   const last=ser[ser.length-1], halo="paint-order:stroke;stroke:#0b1018;stroke-width:4px";
-  g+=glowDot(X(last.t),Y(last.px),"#f7931a",4);
+  g+=glowDot(X(last.t),Y(last.px),coinCol,4);
   g+=`<text x="${pl}" y="16" style="fill:#ffe7c2;font-weight:700;font-size:12px;${halo}">hoy ${fmtP(last.px)}</text>`;
   if(last.avg!=null) g+=`<text x="${pl+118}" y="16" style="fill:#d7fff8;font-weight:700;font-size:12px;${halo}">promedio ${fmtP(last.avg)}</text>`;
   g+=`<line id="pf-x" y1="${pt}" y2="${H-pb}" stroke="rgba(255,255,255,.4)" stroke-dasharray="3 3" visibility="hidden"/>`;
@@ -2245,7 +2258,7 @@ async function pfDca(){
   const el=$("dca-chart"), W=Math.max(280,el.clientWidth), H=220, pl=6, pr=70, pt=12, pb=24;
   const vs=pts.flatMap(x=>[x.px,x.avg].filter(Boolean)); let lo=Math.min(...vs), hi=Math.max(...vs); const pd=(hi-lo)*.1||hi*.05; lo-=pd; hi+=pd;
   const X=i=>pl+i/(pts.length-1)*(W-pl-pr), Y=v=>pt+(hi-v)/(hi-lo)*(H-pt-pb);
-  let g=""; for(let i=0;i<=3;i++){ const v=lo+(hi-lo)*i/3, y=Y(v); g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.05)" stroke-dasharray="2 4"/><text x="${W-pr+6}" y="${y+4}">${fmtN(v/1000,1)}k</text>`; }
+  let g=""; for(let i=0;i<=3;i++){ const v=lo+(hi-lo)*i/3, y=Y(v); g+=`<line x1="${pl}" x2="${W-pr}" y1="${y}" y2="${y}" stroke="rgba(255,255,255,.05)" stroke-dasharray="2 4"/><text x="${W-pr+6}" y="${y+4}">${v>=1000?fmtN(v/1000,1)+"k":fmtP(v)}</text>`; }
   g+=`<path d="${smoothPath(pts.map((x,i)=>[X(i),Y(x.px)]))}" fill="none" stroke="#e8eef6" stroke-width="1.8" stroke-dasharray="5 4"/>`;
   const av=pts.map((x,i)=>x.avg?[X(i),Y(x.avg)]:null).filter(Boolean); g+=`<path d="${smoothPath(av)}" fill="none" stroke="var(--accent)" stroke-width="2.6" style="filter:drop-shadow(0 0 6px rgba(247,147,26,.6))"/>`;
   pts.forEach((x,i)=>{ if(i) g+=`<circle cx="${X(i)}" cy="${Y(x.px)}" r="3" fill="var(--up)"><title>Compra ${i}: ${fmtN(A,0)} a ${fmtP(x.px)} → promedio ${fmtP(x.avg)}</title></circle>`; });
@@ -2301,13 +2314,13 @@ function pfExport(){
 function pfRender(full){ pfRenderHead(); pfRenderOps(); pfTools(); if(full){ pfRenderCharts(); pfDca(); } }
 function initPf(){
   pfFillCoins(); $("pf-date").value=todayISO();
-  $("pf-coins").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; PF.coin=b.dataset.c; pfFillCoins(); $("pf-coin").value=PF.coin; pfRender(true); });
+  $("pf-coins").addEventListener("click",e=>{ const b=e.target.closest("button"); if(!b) return; PF.coin=b.dataset.c; pfFillCoins(); $("pf-coin").value=PF.coin; pfNeedPrice(PF.coin); pfRender(true); });
   $("pf-type").addEventListener("click",e=>{ const b=e.target.closest("button"); if(b) pfSetType(b.dataset.t); });
   ["pf-usd","pf-price"].forEach(id=>$(id).addEventListener("input",()=>pfFormCalc(id)));
   $("pf-qty").addEventListener("input",()=>pfFormCalc("qty"));
-  $("pf-coin").addEventListener("change",()=>{ $("pf-coin-other-l").hidden=$("pf-coin").value!=="OTRA"; pfFormCalc(); });
-  $("pf-coin-other").addEventListener("input",()=>pfFormCalc());
-  $("pf-px-now").addEventListener("click",()=>{ const p=pfPrice(pfSelectedCoin()); if(p){ $("pf-price").value=+p.toFixed(2); pfFormCalc("pf-price"); } });
+  $("pf-coin").addEventListener("change",()=>{ $("pf-coin-other-l").hidden=$("pf-coin").value!=="OTRA"; pfNeedPrice(pfSelectedCoin()); pfFormCalc(); });
+  $("pf-coin-other").addEventListener("input",()=>{ pfNeedPrice(pfSelectedCoin()); pfFormCalc(); });
+  $("pf-px-now").addEventListener("click",()=>{ const c=pfSelectedCoin(); pfNeedPrice(c); const p=pfPrice(c); if(p){ $("pf-price").value=+p.toFixed(Math.max(2,pxd(p))); pfFormCalc("pf-price"); } });
   $("pf-form").addEventListener("submit",pfSubmit);
   $("pf-cancel").addEventListener("click",pfResetForm);
   $("pf-ops").addEventListener("click",e=>{ const ed=e.target.closest("button[data-e]"), de=e.target.closest("button[data-d]");
