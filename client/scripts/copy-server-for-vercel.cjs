@@ -16,3 +16,15 @@ if (fs.existsSync(src)) {
 } else {
   console.warn("server/dist not found - run 'npm run build -w server' from project root first");
 }
+
+/** Paquetes que npm deja solo en server/node_modules no se resuelven desde client/server/dist en Vercel. */
+const nestedSrc = path.join(root, "server", "node_modules");
+const nestedDest = path.join(__dirname, "..", "server", "node_modules");
+if (fs.existsSync(nestedSrc)) {
+  fs.mkdirSync(nestedDest, { recursive: true });
+  for (const name of fs.readdirSync(nestedSrc)) {
+    if (name === "@types" || name === ".bin" || name === ".package-lock.json") continue;
+    fs.cpSync(path.join(nestedSrc, name), path.join(nestedDest, name), { recursive: true });
+  }
+  console.log("Copied nested server/node_modules -> client/server/node_modules");
+}
