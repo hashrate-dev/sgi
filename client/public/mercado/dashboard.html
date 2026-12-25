@@ -2023,18 +2023,20 @@ function pfClearView(){
   pfRender(false);
 }
 let pfSaveTimer=null;
-function pfSave(){
+function pfSave(confirmReplace){
   if(!PF.acc || PF.acc!==DASH_ACC) return;
   store.set(pfKey(PF.acc), PF.ops);
   clearTimeout(pfSaveTimer);
-  pfSaveTimer=setTimeout(pfPush, 350);
+  pfSaveTimer=setTimeout(()=>pfPush(confirmReplace), 350);
 }
-async function pfPush(){
+async function pfPush(confirmReplace){
   if(!PF.acc) return;
   const email=await pfSessionEmail();
   if(email!==PF.acc){ pfClearView(); return; }
   try{
-    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs:{coin:PF.coin,wallet:PF.wallet,wallets:PF.wallets,ops:PF.ops}})});
+    const prefs={coin:PF.coin,wallet:PF.wallet,wallets:PF.wallets,ops:PF.ops};
+    if(confirmReplace) prefs.confirmReplace=true;
+    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs})});
     if(!r.ok) console.warn("cartera", r.status);
   }catch(e){ console.warn("cartera", e); }
 }
@@ -2545,7 +2547,7 @@ function initPf(){
   $("pf-export").addEventListener("click",pfExport);
   $("pf-wipe").addEventListener("click",e=>{ const b=e.currentTarget; if(!PF.acc) return;
     const all=PF.wallet==="ALL", n=all?PF.ops.length:PF.ops.filter(o=>pfOpWallet(o)===PF.wallet).length;
-    if(b.classList.contains("warn")){ PF.ops=all?[]:PF.ops.filter(o=>pfOpWallet(o)!==PF.wallet); pfSave(); pfPush(); b.classList.remove("warn"); pfRender(true); $("pf-io-msg").className="pf-msg ok"; $("pf-io-msg").textContent=all?"Borré todas las operaciones de "+PF.acc+".":"Borré las operaciones de "+PF.wallet+"."; }
+    if(b.classList.contains("warn")){ PF.ops=all?[]:PF.ops.filter(o=>pfOpWallet(o)!==PF.wallet); pfSave(true); b.classList.remove("warn"); pfRender(true); $("pf-io-msg").className="pf-msg ok"; $("pf-io-msg").textContent=all?"Borré todas las operaciones de "+PF.acc+".":"Borré las operaciones de "+PF.wallet+"."; }
     else { b.classList.add("warn"); b.textContent=all?`¿Borrar las ${n} operaciones de todos los grupos? Tocá de nuevo`:`¿Borrar las ${n} operaciones de ${PF.wallet}? Tocá de nuevo`; setTimeout(()=>{ b.classList.remove("warn"); pfRender(false); },5000); } });
   ["pf-target","pf-sell"].forEach(id=>$(id).addEventListener("input",pfTools));
   ["dca-amt","dca-freq","dca-n","dca-mode","dca-man"].forEach(id=>$(id).addEventListener("input",()=>pfDca()));

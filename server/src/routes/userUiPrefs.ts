@@ -20,6 +20,12 @@ function parseBodyJson(raw: unknown): unknown {
   }
 }
 
+function carteraOps(prefs: unknown): Array<{ id?: unknown }> {
+  if (!prefs || typeof prefs !== "object") return [];
+  const ops = (prefs as { ops?: unknown }).ops;
+  return Array.isArray(ops) ? (ops as Array<{ id?: unknown }>) : [];
+}
+
 userUiPrefsRouter.get("/me/ui-prefs/:key", requireAuth, async (req, res, next) => {
   try {
     const key = String(req.params.key ?? "");
@@ -51,12 +57,33 @@ userUiPrefsRouter.put("/me/ui-prefs/:key", requireAuth, async (req, res, next) =
       res.status(400).json({ error: { message: "Preferencias inválidas" } });
       return;
     }
+    await ensureUserUiPrefsTable();
+    if (key === "mercado_cartera" && (prefs as { confirmReplace?: unknown }).confirmReplace !== true) {
+      const storedRow = (await db
+        .prepare("SELECT body_json FROM sgi_user_ui_prefs WHERE user_id = ? AND pref_key = ?")
+        .get(req.user!.id, key)) as Record<string, unknown> | undefined;
+      const stored = storedRow ? parseBodyJson(rowKeysToLowercase(storedRow).body_json) : null;
+      const previous = carteraOps(stored);
+      const incoming = carteraOps(prefs);
+      const incomingIds = new Set(incoming.map((o) => String(o.id ?? "")));
+      const dropped = previous.filter((o) => o.id != null && !incomingIds.has(String(o.id))).length;
+      if (previous.length > 0 && dropped > 15) {
+        res.status(409).json({
+          error: {
+            message: "La cartera guardada tiene más operaciones. Recargá la página antes de guardar, para no perder monedas ni grupos.",
+          },
+        });
+        return;
+      }
+    }
+    if (prefs && typeof prefs === "object" && "confirmReplace" in prefs) {
+      delete (prefs as { confirmReplace?: unknown }).confirmReplace;
+    }
     const body = JSON.stringify(prefs);
     if (body.length > MAX_BODY) {
       res.status(413).json({ error: { message: "Preferencias demasiado grandes" } });
       return;
     }
-    await ensureUserUiPrefsTable();
     const isPg = (db as { isPostgres?: boolean }).isPostgres === true;
     if (isPg) {
       await db

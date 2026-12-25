@@ -11,8 +11,8 @@ import { env } from "../config/env.js";
 let _db: Awaited<ReturnType<typeof loadDb>>;
 export let dbType: "supabase" | "sqlite" = "sqlite";
 
-/** En Vercel el pool + DDL del esquema pueden tardar más que en local; 15s provocaba timeout falso. */
-const SUPABASE_INIT_TIMEOUT_MS = process.env.VERCEL ? 60_000 : 20_000;
+/** El pool + DDL del esquema pueden tardar más que un SELECT 1; 20s en local cortaba la conexión y caía a SQLite. */
+const SUPABASE_INIT_TIMEOUT_MS = 60_000;
 
 async function loadDb() {
   if (env.SUPABASE_DATABASE_URL) {
