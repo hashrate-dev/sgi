@@ -2,37 +2,68 @@
  * Vercel Serverless: todas las rutas /api/* se delegan al Express.
  * El servidor debe estar compilado (npm run build genera client + server).
  * Conecta a Supabase vía SUPABASE_DATABASE_URL.
+ *
+ * Los imports del servidor son dinámicos: si el arranque falla, /api/health
+ * sigue respondiendo y el resto devuelve el error real en JSON.
  */
-import { initDb } from "../server/dist/db.js";
-import { createApp } from "../server/dist/app.js";
 
 let appPromise = null;
 
+function headerValue(req, key) {
+  const h = req.headers || {};
+  const v = h[key];
+  if (typeof v === "string") return v;
+  if (Array.isArray(v) && typeof v[0] === "string") return v[0];
+  return null;
+}
+
+function requestPath(req) {
+  const rawUrl =
+    req.url ??
+    req.originalUrl ??
+    headerValue(req, "x-vercel-url") ??
+    headerValue(req, "x-url") ??
+    headerValue(req, "x-invoke-path") ??
+    "";
+  const path = (String(rawUrl).startsWith("http") ? new URL(rawUrl).pathname : String(rawUrl)).split("?")[0] ?? "";
+  return { rawUrl: String(rawUrl), path };
+}
+
+function sendJson(res, status, body) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(body));
+}
+
+function publicError(err) {
+  const raw = err instanceof Error ? err.message : String(err);
+  return raw
+    .replace(/postgres(ql)?:\/\/[^@\s]+@/gi, "postgres://***@")
+    .replace(/(password|secret|token|key)=([^&\s]+)/gi, "$1=***")
+    .slice(0, 400);
+}
+
 async function getApp() {
   if (!appPromise) {
-    await initDb();
-    appPromise = createApp();
+    appPromise = (async () => {
+      const { initDb } = await import("../server/dist/db.js");
+      const { createApp } = await import("../server/dist/app.js");
+      await initDb();
+      return createApp();
+    })().catch((err) => {
+      appPromise = null;
+      throw err;
+    });
   }
   return appPromise;
 }
 
 export default async function handler(req, res) {
-  // Vercel puede pasar req.url como undefined; usar fallbacks
-  const h = req.headers || {};
-  const hVal = (k) => (typeof h[k] === "string" ? h[k] : Array.isArray(h[k]) ? h[k][0] : null);
-  const rawUrl =
-    req.url ??
-    req.originalUrl ??
-    hVal("x-vercel-url") ??
-    hVal("x-url") ??
-    hVal("x-invoke-path") ??
-    "";
-  const path = (rawUrl.startsWith("http") ? new URL(rawUrl).pathname : rawUrl).split("?")[0] ?? "";
-  res.setHeader("Content-Type", "application/json");
+  const { rawUrl, path } = requestPath(req);
 
-  // /api/health responde de inmediato (sin esperar DB)
+  // /api/health responde de inmediato (sin esperar DB ni cargar Express)
   if (path === "/api/health" || path.endsWith("/health") || path === "/health") {
-    res.status(200).end(JSON.stringify({ ok: true }));
+    sendJson(res, 200, { ok: true });
     return;
   }
 
@@ -40,10 +71,9 @@ export default async function handler(req, res) {
   if (path === "/api/warmup" || path.endsWith("/warmup") || path === "/warmup") {
     try {
       await getApp();
-      res.status(200).end(JSON.stringify({ ok: true }));
+      sendJson(res, 200, { ok: true });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      res.status(500).end(JSON.stringify({ ok: false, error: msg }));
+      sendJson(res, 500, { ok: false, error: publicError(e) });
     }
     return;
   }
@@ -54,38 +84,23 @@ export default async function handler(req, res) {
       const { initDb, getDb } = await import("../server/dist/db.js");
       await initDb();
       const row = await getDb().prepare("SELECT 1 as ok").get();
-      res.status(200).end(JSON.stringify({ ok: true, db: "connected", row }));
+      sendJson(res, 200, { ok: true, db: "connected", row });
     } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      res.status(500).end(JSON.stringify({ ok: false, error: msg }));
+      sendJson(res, 500, { ok: false, error: publicError(e) });
     }
     return;
   }
 
-  // /api/login-debug: diagnóstico del login (ensureDefaultUser + listar usuarios)
-  if (path === "/api/login-debug" || path.endsWith("/login-debug") || path === "/login-debug" || path.includes("login-debug")) {
-    try {
-      const { initDb, getDb } = await import("../server/dist/db.js");
-      const { ensureDefaultUser } = await import("../server/dist/routes/auth.js");
-      await initDb();
-      await ensureDefaultUser();
-      const db = getDb();
-      const users = await db.prepare("SELECT id, username, email, role FROM users LIMIT 5").all();
-      const testUser = await db.prepare("SELECT id, username FROM users WHERE username = ? OR email = ?").get("jv@hashrate.space", "jv@hashrate.space");
-      res.status(200).end(JSON.stringify({ ok: true, usersCount: Array.isArray(users) ? users.length : 0, users: users ?? [], testUser }));
-    } catch (e) {
-      const msg = e instanceof Error ? e.message : String(e);
-      res.status(500).end(JSON.stringify({ ok: false, error: msg }));
+  try {
+    const app = await getApp();
+    // Normalizar req.url para Express: Vercel puede pasar URL completa
+    const pathname = path.startsWith("/") ? path : `/${path}`;
+    const q = rawUrl.includes("?") ? "?" + rawUrl.split("?")[1] : "";
+    if (req.url && (req.url.startsWith("http") || !req.url.startsWith("/"))) {
+      req.url = pathname + q;
     }
-    return;
+    return app(req, res);
+  } catch (e) {
+    sendJson(res, 500, { ok: false, error: publicError(e) });
   }
-
-  const app = await getApp();
-  // Normalizar req.url para Express: Vercel puede pasar URL completa
-  const pathname = path.startsWith("/") ? path : `/${path}`;
-  const q = rawUrl.includes("?") ? "?" + rawUrl.split("?")[1] : "";
-  if (req.url && (req.url.startsWith("http") || !req.url.startsWith("/"))) {
-    req.url = pathname + q;
-  }
-  return app(req, res);
 }
