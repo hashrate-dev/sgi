@@ -2036,6 +2036,7 @@ function pfCarteraHeaders(extra){
 }
 function pfHidePortfolio(){
   PF.unlocked=false; PF.unlockToken=""; PF.acc=null; PF.ops=[]; PF.editId=null;
+  pfRenderHead.sig=""; pfRenderHead.wsig="";
   ["pf-stats","pf-break","pf-coins","pf-wallets","pf-chart","pf-pnl","pf-ops","dca-stats","dca-chart"].forEach(id=>{ const el=$(id); if(!el) return; if(id==="pf-break") el.hidden=true; else el.innerHTML=""; });
   const empty=$("pf-empty"); if(empty) empty.hidden=true;
   const name=$("pf-acc-name"); if(name) name.textContent="";
@@ -2246,7 +2247,7 @@ function pfNeedPrices(){
 function pfRenderHead(){
   const name=$("pf-acc-name"); if(name) name.textContent=PF.acc||"Sin sesión";
   const tag=$("pf-acc-tag"); if(tag&&PF.acc) tag.textContent=PF.acc;
-  if(!PF.acc){ $("pf-empty").hidden=false; $("pf-empty-t").textContent="Iniciá sesión"; $("pf-empty-d").textContent="La cartera se guarda en el usuario con el que entraste."; $("pf-stats").innerHTML=""; if($("pf-wallets")) $("pf-wallets").innerHTML=""; return; }
+  if(!PF.acc){ $("pf-empty").hidden=false; $("pf-empty-t").textContent="Iniciá sesión"; $("pf-empty-d").textContent="La cartera se guarda en el usuario con el que entraste."; $("pf-stats").innerHTML=""; pfRenderHead.sig=""; pfRenderHead.wsig=""; if($("pf-coins")) $("pf-coins").innerHTML=""; if($("pf-wallets")) $("pf-wallets").innerHTML=""; return; }
   $("pf-empty").hidden=PF.ops.length>0;
   if(!PF.ops.length){ $("pf-empty-t").textContent="Todavía no cargaste operaciones"; $("pf-empty-d").textContent="Esta cartera es solo de "+PF.acc+". Cargá compras y ventas de BTC u otra moneda, en BLOCKCHAIN, PREX u otro grupo; otro usuario no las ve."; }
   const held=[...new Set(PF.ops.map(o=>o.coin))].filter(Boolean);
@@ -2254,10 +2255,12 @@ function pfRenderHead(){
   if(PF.coin && PF.coin!=="ALL" && !coins.includes(PF.coin)) coins.push(PF.coin);
   const tabCoins=["ALL",...coins];
   const sig=tabCoins.join(",")+"|"+PF.coin;
-  if(sig!==pfRenderHead.sig){ pfRenderHead.sig=sig; $("pf-coins").innerHTML=tabCoins.map(c=>`<button data-c="${c}" class="${c===PF.coin?"on":""}">${c==="ALL"?"Todas":c}</button>`).join(""); }
+  const coinHost=$("pf-coins");
+  if(coinHost && (sig!==pfRenderHead.sig || !coinHost.querySelector("button"))){ pfRenderHead.sig=sig; coinHost.innerHTML=tabCoins.map(c=>`<button data-c="${c}" class="${c===PF.coin?"on":""}">${c==="ALL"?"Todas":c}</button>`).join(""); }
   const wallets=["ALL",...pfWalletChoices()];
   const wsig=wallets.join(",")+"|"+PF.wallet;
-  if(wsig!==pfRenderHead.wsig){ pfRenderHead.wsig=wsig; $("pf-wallets").innerHTML=wallets.map(w=>`<button data-w="${w}" class="${w===PF.wallet?"on":""}">${w==="ALL"?"Todas":w}</button>`).join(""); }
+  const walletHost=$("pf-wallets");
+  if(walletHost && (wsig!==pfRenderHead.wsig || !walletHost.querySelector("button"))){ pfRenderHead.wsig=wsig; walletHost.innerHTML=wallets.map(w=>`<button data-w="${w}" class="${w===PF.wallet?"on":""}">${w==="ALL"?"Todas":w}</button>`).join(""); }
   const hint=$("pf-wallet-hint"); if(hint) hint.textContent=(PF.coin==="ALL"?"Todas las monedas se suman en USDT. ":"")+(PF.wallet==="ALL"?"Todas suma los grupos. El promedio de cada grupo se calcula aparte y después se junta.":"Estás viendo solo "+PF.wallet+". Las operaciones de los otros grupos no entran en estos números.");
   pfNeedPrices();
   if(!PF.acc){ $("pf-stats").innerHTML=""; if($("pf-break")) $("pf-break").hidden=true; return; }
