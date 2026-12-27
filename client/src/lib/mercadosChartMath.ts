@@ -242,8 +242,8 @@ export function addHeatRange(
   peak: { v: number },
 ) {
   if (!(vol > 0) || !Number.isFinite(lo) || !Number.isFinite(hi)) return;
-  let b0 = priceToBin(Math.min(lo, hi), minP, span, bins);
-  let b1 = priceToBin(Math.max(lo, hi), minP, span, bins);
+  const b0 = priceToBin(Math.min(lo, hi), minP, span, bins);
+  const b1 = priceToBin(Math.max(lo, hi), minP, span, bins);
   const n = b1 - b0 + 1;
   const mid = (b0 + b1) / 2;
   const half = Math.max(0.5, (n - 1) / 2);

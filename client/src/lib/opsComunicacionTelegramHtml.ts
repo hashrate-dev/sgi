@@ -1,7 +1,7 @@
 function clip(s: unknown, max: number): string {
   const t = String(s ?? "")
     .trim()
-    .replace(/\u0000/g, "");
+    .replaceAll("\u0000", "");
   if (t.length <= max) return t;
   return `${t.slice(0, max - 1)}…`;
 }

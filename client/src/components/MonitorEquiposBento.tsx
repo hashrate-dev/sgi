@@ -81,7 +81,6 @@ export function MonitorEquiposBento(props: MonitorEquiposBentoProps) {
   const speed = props.speeds[algo] ?? props.speeds[0];
   const tot = props.slices.reduce((s, x) => s + x.value, 0) || 1;
   const C = 2 * Math.PI * 40;
-  let off = 0;
   const ring = props.healthTotal > 0 ? 97.4 * (1 - props.healthOn / props.healthTotal) : 97.4;
 
   return (
@@ -190,15 +189,15 @@ export function MonitorEquiposBento(props: MonitorEquiposBentoProps) {
           <div style={{ display: "flex", justifyContent: "center" }}>
             <svg className="meq-donut" viewBox="0 0 100 100" width="148" height="148">
               <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(255,255,255,.08)" strokeWidth="14" />
-              {props.slices.map((s) => {
+              {props.slices.map((s, i) => {
+                const start = props.slices.slice(0, i).reduce((sum, x) => sum + x.value, 0);
                 const len = (s.value / tot) * C;
-                const el = (
+                const off = (start / tot) * C;
+                return (
                   <circle key={s.label} cx="50" cy="50" r="40" fill="none" stroke={s.color} strokeWidth="14" strokeDasharray={`${Math.max(0, len - 1.5)} ${C}`} strokeDashoffset={-off}>
                     <title>{s.label}</title>
                   </circle>
                 );
-                off += len;
-                return el;
               })}
             </svg>
           </div>
