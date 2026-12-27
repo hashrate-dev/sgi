@@ -1,8 +1,25 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { db } from "../db.js";
 import { requireAuth } from "../middleware/auth.js";
 import { ensureUserUiPrefsTable } from "../lib/ensureUserUiPrefs.js";
 import { rowKeysToLowercase } from "../lib/pgRowLowercase.js";
+import { carteraUnlockIsValid } from "../lib/carteraUnlock.js";
+
+const CARTERA_PREF_KEY = "mercado_cartera";
+
+async function refuseLockedCartera(req: Request, res: Response, key: string): Promise<boolean> {
+  if (key !== CARTERA_PREF_KEY) return false;
+  const ok = await carteraUnlockIsValid(req, req.user!.id);
+  if (ok) return false;
+  res.setHeader("Cache-Control", "no-store");
+  res.status(403).json({
+    error: {
+      code: "CARTERA_LOCKED",
+      message: "Confirmá tu contraseña para ver Mi cartera.",
+    },
+  });
+  return true;
+}
 
 export const userUiPrefsRouter = Router();
 
@@ -33,6 +50,7 @@ userUiPrefsRouter.get("/me/ui-prefs/:key", requireAuth, async (req, res, next) =
       res.status(400).json({ error: { message: "Clave inválida" } });
       return;
     }
+    if (await refuseLockedCartera(req, res, key)) return;
     await ensureUserUiPrefsTable();
     const row = (await db
       .prepare("SELECT body_json FROM sgi_user_ui_prefs WHERE user_id = ? AND pref_key = ?")
@@ -52,6 +70,7 @@ userUiPrefsRouter.put("/me/ui-prefs/:key", requireAuth, async (req, res, next) =
       res.status(400).json({ error: { message: "Clave inválida" } });
       return;
     }
+    if (await refuseLockedCartera(req, res, key)) return;
     const prefs = (req.body as { prefs?: unknown } | null)?.prefs ?? req.body;
     if (prefs == null || typeof prefs !== "object") {
       res.status(400).json({ error: { message: "Preferencias inválidas" } });
