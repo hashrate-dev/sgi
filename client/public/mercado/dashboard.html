@@ -37,7 +37,7 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:
 .live summary.ok i{background:var(--up);box-shadow:0 0 8px var(--up)} .live summary.err i{background:var(--down)}
 .live .status{position:absolute;right:0;top:calc(100% + 6px);z-index:30;background:var(--panel);border:1px solid var(--line2);border-radius:8px;padding:10px 12px;display:grid;gap:6px;margin:0;min-width:180px;box-shadow:0 10px 30px rgba(0,0,0,.5)}
 /* pestañas */
-.nav{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:20;scrollbar-width:none}
+.nav{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid var(--line);position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);z-index:90;scrollbar-width:none}
 .nav button{background:none;border:0;border-bottom:2px solid transparent;color:var(--muted);font:600 14px var(--f-display);padding:12px 16px 10px;cursor:pointer;white-space:nowrap}
 .nav button:hover{color:var(--fg)}
 .nav button.on{color:var(--fg);border-bottom-color:var(--accent)}
@@ -117,9 +117,13 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:
 .pf-out b{font-family:var(--f-mono)}
 .pf-dca{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:20px}
 @media (max-width:900px){.pf-dca{grid-template-columns:1fr}}
-.pf-lock-card{max-width:460px}
-.pf-lock-card p{margin:0 0 4px}
-.pf-lock-card .pf-form{margin-top:14px}
+.pf-lock-modal{position:fixed;inset:0;z-index:80;display:grid;place-items:center;padding:20px;background:rgba(4,8,14,.78);backdrop-filter:blur(8px)}
+.pf-lock-modal[hidden]{display:none !important}
+.pf-lock-card{width:min(420px,100%);background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:22px 22px 18px;box-shadow:0 24px 70px rgba(0,0,0,.55)}
+.pf-lock-kicker{margin:0 0 6px;font:700 11px var(--f-display);letter-spacing:.14em;text-transform:uppercase;color:var(--accent)}
+.pf-lock-card h2{margin:0 0 8px}
+.pf-lock-card p{margin:0;color:var(--muted);font-size:14px;line-height:1.5}
+.pf-lock-card .pf-form{margin-top:16px}
 .pf-lock-card input[type=password]{width:100%;font-size:14px;text-transform:none;letter-spacing:0}
 .pf-t td.v,.pf-t th.r{text-align:right}
 .pf-t td .act{display:flex;gap:6px;justify-content:flex-end}
@@ -509,23 +513,23 @@ footer{border-top:1px solid var(--line);padding-top:14px}
 
 <nav class="nav" id="nav" role="tablist" aria-label="Secciones del dashboard"></nav>
 
+<div class="pf-lock-modal" id="sec-pf-lock" hidden role="dialog" aria-modal="true" aria-labelledby="pf-lock-title" aria-describedby="pf-lock-copy">
+  <div class="pf-lock-card">
+    <p class="pf-lock-kicker">Área restringida</p>
+    <h2 id="pf-lock-title">Mi cartera</h2>
+    <p id="pf-lock-copy">Esta es un área restringida. Por seguridad, requiere la contraseña de tu sesión para mostrar la cartera.</p>
+    <form id="pf-lock-form" class="pf-form" autocomplete="off">
+      <label>Contraseña
+        <input id="pf-lock-pass" type="password" autocomplete="current-password" required>
+      </label>
+      <div class="pf-actions"><button class="btn on" type="submit" id="pf-lock-submit">Desbloquear</button></div>
+      <div class="pf-msg" id="pf-lock-msg" role="alert"></div>
+    </form>
+  </div>
+</div>
+
 <div class="grid">
   <p class="tab-intro" id="tab-intro" hidden></p>
-
-  <!-- MI CARTERA · bloqueo -->
-  <section class="card c12" id="sec-pf-lock" hidden>
-    <div class="pf-lock-card">
-      <h2>Mi cartera</h2>
-      <p class="sub">Por seguridad, ingresá de nuevo la contraseña de tu sesión para ver tenencias, resultado y el gráfico. Al salir de esta sección o recargar la página, se vuelve a pedir.</p>
-      <form id="pf-lock-form" class="pf-form" autocomplete="off">
-        <label>Contraseña
-          <input id="pf-lock-pass" type="password" autocomplete="current-password" required>
-        </label>
-        <div class="pf-actions"><button class="btn on" type="submit" id="pf-lock-submit">Desbloquear</button></div>
-        <div class="pf-msg" id="pf-lock-msg" role="alert"></div>
-      </form>
-    </div>
-  </section>
 
   <!-- RESUMEN -->
   <section class="card c12" id="sec-hero">
@@ -2044,12 +2048,17 @@ function pfShowLockGate(message){
   const lock=$("sec-pf-lock");
   if(lock) lock.hidden=curTab!=="cartera";
   ["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"].forEach(id=>{ const el=$(id); if(el) el.hidden=true; });
+  const intro=$("tab-intro"); if(intro && curTab==="cartera") intro.hidden=true;
   const msg=$("pf-lock-msg");
   if(msg){ msg.className=message?"pf-msg err":"pf-msg"; msg.textContent=message||""; }
+  const pass=$("pf-lock-pass");
+  if(pass && curTab==="cartera" && document.activeElement!==pass) setTimeout(()=>{ if(curTab==="cartera" && !PF.unlocked) pass.focus(); },40);
 }
 function pfShowUnlockedSections(){
   const lock=$("sec-pf-lock"); if(lock) lock.hidden=true;
   if(curTab!=="cartera") return;
+  const intro=$("tab-intro");
+  if(intro){ intro.textContent=TABS.cartera.intro; intro.hidden=!TABS.cartera.intro; }
   ["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"].forEach(id=>{ const el=$(id); if(el) el.hidden=false; });
 }
 async function pfLockVisit(){
