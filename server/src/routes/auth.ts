@@ -24,6 +24,11 @@ import { parseLectorGrantsJson } from "../lib/lectorPermissions.js";
 import { lectorHasKryptexPoolAssigned } from "../lib/kryptexLectorPool.js";
 import { fetchUserRowForLogin } from "../lib/dbUserColumnFallback.js";
 import { appendAuthCookie, appendClearAuthCookie } from "../lib/authSessionCookie.js";
+import {
+  issueCarteraUnlock,
+  revokeCarteraUnlock,
+  sessionHashFromRequest,
+} from "../lib/carteraUnlock.js";
 import { recordAuthFailure } from "../lib/authFailureLog.js";
 import { resolvePublicAppOrigin } from "../lib/publicAppOrigin.js";
 import {
@@ -1171,6 +1176,70 @@ authRouter.get("/auth/me", requireAuth, (req, res) => {
   res.json({ user: req.user });
 });
 
+/**
+ * Revalida la contraseña de la sesión y entrega un token de visita para Mi cartera.
+ * El token no se guarda en claro: solo su hash, atado a esta sesión.
+ */
+authRouter.post("/auth/cartera-unlock", loginRateLimit, requireAuth, async (req, res) => {
+  const parsed = z.object({ password: z.string().min(1).max(200) }).safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: { message: "Contraseña requerida" } });
+  }
+  const userId = req.user!.id;
+  const sessionHash = sessionHashFromRequest(req);
+  if (!sessionHash) {
+    return res.status(401).json({ error: { message: "Token requerido" } });
+  }
+  let row: { password_hash?: string } | undefined;
+  try {
+    row = (await db.prepare("SELECT password_hash FROM users WHERE id = ?").get(userId)) as typeof row;
+  } catch (e) {
+    console.error("cartera-unlock db error:", e);
+    return res.status(500).json({ error: { message: "Error al consultar usuario" } });
+  }
+  const hashRaw = row?.password_hash;
+  const hash = typeof hashRaw === "string" ? hashRaw.trim() : "";
+  if (!hash || !/^\$2[aby]\$\d{2}\$/.test(hash)) {
+    return res.status(409).json({
+      error: {
+        code: "NO_PASSWORD",
+        message: "Esta cuenta no tiene contraseña de acceso. No se puede desbloquear Mi cartera con este método.",
+      },
+    });
+  }
+  let passwordOk = false;
+  try {
+    passwordOk = bcrypt.compareSync(parsed.data.password, hash);
+  } catch (e) {
+    console.error("cartera-unlock bcrypt compare:", e);
+    passwordOk = false;
+  }
+  if (!passwordOk) {
+    recordAuthFailure(req, req.user!.username);
+    return res.status(401).json({ error: { message: "Contraseña incorrecta" } });
+  }
+  try {
+    const unlockToken = await issueCarteraUnlock(userId, sessionHash);
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ ok: true, unlockToken });
+  } catch (e) {
+    console.error("cartera-unlock issue:", e);
+    return res.status(500).json({ error: { message: "No se pudo desbloquear Mi cartera." } });
+  }
+});
+
+authRouter.post("/auth/cartera-lock", requireAuth, async (req, res) => {
+  const sessionHash = sessionHashFromRequest(req);
+  try {
+    await revokeCarteraUnlock(req.user!.id, sessionHash);
+  } catch (e) {
+    console.error("cartera-lock:", e);
+    return res.status(500).json({ error: { message: "No se pudo bloquear Mi cartera." } });
+  }
+  res.setHeader("Cache-Control", "no-store");
+  return res.json({ ok: true });
+});
+
 authRouter.post("/auth/verify-password", requireAuth, async (req, res) => {
   const parsed = z.object({ password: z.string().min(1) }).safeParse(req.body);
   if (!parsed.success) {
@@ -1217,6 +1286,11 @@ authRouter.post("/auth/logout", requireAuth, async (req, res) => {
     ).run(userId, ip, userAgent, durationSec);
   } catch (e) {
     console.error("user_activity logout:", e);
+  }
+  try {
+    await revokeCarteraUnlock(userId);
+  } catch (e) {
+    console.error("cartera unlock revoke on logout:", e);
   }
   appendClearAuthCookie(res);
   res.status(204).send();

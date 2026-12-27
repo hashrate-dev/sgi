@@ -117,6 +117,10 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;padding:
 .pf-out b{font-family:var(--f-mono)}
 .pf-dca{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:20px}
 @media (max-width:900px){.pf-dca{grid-template-columns:1fr}}
+.pf-lock-card{max-width:460px}
+.pf-lock-card p{margin:0 0 4px}
+.pf-lock-card .pf-form{margin-top:14px}
+.pf-lock-card input[type=password]{width:100%;font-size:14px;text-transform:none;letter-spacing:0}
 .pf-t td.v,.pf-t th.r{text-align:right}
 .pf-t td .act{display:flex;gap:6px;justify-content:flex-end}
 .pf-t td .act button{background:rgba(255,255,255,.04);border:1px solid var(--line);color:var(--muted);border-radius:7px;padding:3px 8px;cursor:pointer;font-size:12px}
@@ -507,6 +511,21 @@ footer{border-top:1px solid var(--line);padding-top:14px}
 
 <div class="grid">
   <p class="tab-intro" id="tab-intro" hidden></p>
+
+  <!-- MI CARTERA · bloqueo -->
+  <section class="card c12" id="sec-pf-lock" hidden>
+    <div class="pf-lock-card">
+      <h2>Mi cartera</h2>
+      <p class="sub">Por seguridad, ingresá de nuevo la contraseña de tu sesión para ver tenencias, resultado y el gráfico. Al salir de esta sección o recargar la página, se vuelve a pedir.</p>
+      <form id="pf-lock-form" class="pf-form" autocomplete="off">
+        <label>Contraseña
+          <input id="pf-lock-pass" type="password" autocomplete="current-password" required>
+        </label>
+        <div class="pf-actions"><button class="btn on" type="submit" id="pf-lock-submit">Desbloquear</button></div>
+        <div class="pf-msg" id="pf-lock-msg" role="alert"></div>
+      </form>
+    </div>
+  </section>
 
   <!-- RESUMEN -->
   <section class="card c12" id="sec-hero">
@@ -1097,7 +1116,7 @@ function queueLive(c){
   if(curTab==="resumen" && c==="BTC" && now-(liveAt.ra||0)>1000){ liveAt.ra=now; renderRadar(); }
   if(curTab==="ciclo" && c==="BTC" && S.cyc && now-(liveAt.cy||0)>8000){ liveAt.cy=now; renderCycle(); }
   if(curTab==="etf" && ((c==="BTC"&&treasCoin==="bitcoin")||(c==="ETH"&&treasCoin==="ethereum")) && now-(liveAt.tr||0)>8000){ liveAt.tr=now; loadTreasury(); }
-  if(curTab==="cartera" && PF.acc && (c===PF.coin || PF.coin==="ALL") && now-(liveAt.pf||0)>700){ liveAt.pf=now; pfRenderHead(); pfTools(); }
+  if(curTab==="cartera" && PF.unlocked && PF.acc && (c===PF.coin || PF.coin==="ALL") && now-(liveAt.pf||0)>700){ liveAt.pf=now; pfRenderHead(); pfTools(); }
   if(curTab==="operar" && now-(liveAt.op||0)>2500 && S.tech.BTC){ liveAt.op=now; const stale=COINS.some(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3); if(stale) loadDesk(); else renderDesk(); }
 }
 
@@ -2004,7 +2023,67 @@ async function initCycle(){
 // Método de costo promedio: comprar suma cantidad y costo; vender saca cantidad al costo promedio y deja el resultado como ganancia realizada.
 // Cada grupo (BLOCKCHAIN, PREX, u otro) lleva su propio promedio. Las operaciones viejas, sin grupo, quedan en BLOCKCHAIN.
 const PF_WALLETS_BASE=["BLOCKCHAIN","PREX"];
-const PF={acc:null, coin:"ALL", wallet:"BLOCKCHAIN", wallets:PF_WALLETS_BASE.slice(), ops:[], hist:{}, editId:null, type:"buy", qtyManual:false};
+const PF={acc:null, coin:"ALL", wallet:"BLOCKCHAIN", wallets:PF_WALLETS_BASE.slice(), ops:[], hist:{}, editId:null, type:"buy", qtyManual:false, unlocked:false, unlockToken:""};
+let pfBootLock=null;
+function pfCarteraHeaders(extra){
+  const h=Object.assign({"Content-Type":"application/json"}, extra||{});
+  if(PF.unlockToken) h["X-HRS-Cartera-Unlock"]=PF.unlockToken;
+  return h;
+}
+function pfHidePortfolio(){
+  PF.unlocked=false; PF.unlockToken=""; PF.acc=null; PF.ops=[]; PF.editId=null;
+  ["pf-stats","pf-break","pf-coins","pf-wallets","pf-chart","pf-pnl","pf-ops","dca-stats","dca-chart"].forEach(id=>{ const el=$(id); if(!el) return; if(id==="pf-break") el.hidden=true; else el.innerHTML=""; });
+  const empty=$("pf-empty"); if(empty) empty.hidden=true;
+  const name=$("pf-acc-name"); if(name) name.textContent="";
+  const tag=$("pf-acc-tag"); if(tag) tag.textContent="tu cuenta";
+}
+async function pfLockServer(){
+  try{ await fetch("/api/auth/cartera-lock",{method:"POST",credentials:"include",cache:"no-store"}); }catch(e){ console.warn(e); }
+}
+function pfShowLockGate(message){
+  const lock=$("sec-pf-lock");
+  if(lock) lock.hidden=curTab!=="cartera";
+  ["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"].forEach(id=>{ const el=$(id); if(el) el.hidden=true; });
+  const msg=$("pf-lock-msg");
+  if(msg){ msg.className=message?"pf-msg err":"pf-msg"; msg.textContent=message||""; }
+}
+function pfShowUnlockedSections(){
+  const lock=$("sec-pf-lock"); if(lock) lock.hidden=true;
+  if(curTab!=="cartera") return;
+  ["sec-pf-acc","sec-pf-form","sec-pf-chart","sec-pf-pnl","sec-pf-tools","sec-pf-dca","sec-pf-ops"].forEach(id=>{ const el=$(id); if(el) el.hidden=false; });
+}
+async function pfLockVisit(){
+  pfHidePortfolio();
+  const pass=$("pf-lock-pass"); if(pass) pass.value="";
+  await pfLockServer();
+  if(curTab==="cartera") pfShowLockGate();
+}
+async function pfSubmitUnlock(ev){
+  if(ev) ev.preventDefault();
+  const input=$("pf-lock-pass");
+  const password=input?input.value:"";
+  const btn=$("pf-lock-submit");
+  if(!password){ pfShowLockGate("Ingresá tu contraseña."); return; }
+  if(btn) btn.disabled=true;
+  try{
+    if(pfBootLock){ await pfBootLock; pfBootLock=null; }
+    const r=await fetch("/api/auth/cartera-unlock",{method:"POST",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({password})});
+    const body=await r.json().catch(()=>({}));
+    if(input) input.value="";
+    if(r.status===429){ pfShowLockGate((body.error&&body.error.message)||"Demasiados intentos. Probá de nuevo en unos minutos."); return; }
+    if(!r.ok || !body.unlockToken){ pfShowLockGate((body.error&&body.error.message)||"Contraseña incorrecta."); return; }
+    PF.unlockToken=String(body.unlockToken);
+    PF.unlocked=true;
+    pfShowUnlockedSections();
+    await pfBoot();
+  }catch(e){
+    console.warn(e);
+    pfShowLockGate("No se pudo comprobar la contraseña. Probá de nuevo.");
+  }finally{
+    if(btn) btn.disabled=false;
+    if(input && PF.unlocked) input.value="";
+  }
+}
 const pfKey=e=>"mtc-pf-"+e.toLowerCase();
 const validEmail=e=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const todayISO=()=>{ const d=new Date(); return new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10); };
@@ -2020,23 +2099,25 @@ async function pfSessionEmail(){
 function pfClearView(){
   PF.acc=null; PF.ops=[]; PF.editId=null; DASH_ACC="";
   loadAccountLocal();
-  pfRender(false);
+  if(PF.unlocked) pfRender(false);
+  else if(curTab==="cartera") pfShowLockGate();
 }
 let pfSaveTimer=null;
 function pfSave(confirmReplace){
-  if(!PF.acc || PF.acc!==DASH_ACC) return;
+  if(!PF.unlocked || !PF.unlockToken || !PF.acc || PF.acc!==DASH_ACC) return;
   store.set(pfKey(PF.acc), PF.ops);
   clearTimeout(pfSaveTimer);
   pfSaveTimer=setTimeout(()=>pfPush(confirmReplace), 350);
 }
 async function pfPush(confirmReplace){
-  if(!PF.acc) return;
+  if(!PF.unlocked || !PF.unlockToken || !PF.acc) return;
   const email=await pfSessionEmail();
   if(email!==PF.acc){ pfClearView(); return; }
   try{
     const prefs={coin:PF.coin,wallet:PF.wallet,wallets:PF.wallets,ops:PF.ops};
     if(confirmReplace) prefs.confirmReplace=true;
-    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",cache:"no-store",headers:{"Content-Type":"application/json"},body:JSON.stringify({prefs})});
+    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{method:"PUT",credentials:"include",cache:"no-store",headers:pfCarteraHeaders(),body:JSON.stringify({prefs})});
+    if(r.status===403){ await pfLockVisit(); return; }
     if(!r.ok) console.warn("cartera", r.status);
   }catch(e){ console.warn("cartera", e); }
 }
@@ -2046,16 +2127,18 @@ async function dashBindAccount(){
   if(DASH_ACC===next && (!next || PF.acc===next)) return next;
   DASH_ACC=next;
   loadAccountLocal();
-  if(!next){ PF.acc=null; PF.ops=[]; if(TABDONE.has("cartera")) pfRender(false); return ""; }
+  if(!next){ PF.acc=null; PF.ops=[]; if(TABDONE.has("cartera") && PF.unlocked) pfRender(false); return ""; }
   return next;
 }
 async function pfBoot(){
+  if(!PF.unlocked || !PF.unlockToken){ pfHidePortfolio(); if(curTab==="cartera") pfShowLockGate(); return; }
   const email=await dashBindAccount();
   if(!email){ PF.acc=null; PF.ops=[]; pfRender(false); return; }
   PF.acc=email;
   let remote=null;
   try{
-    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{credentials:"include",cache:"no-store"});
+    const r=await fetch("/api/me/ui-prefs/mercado_cartera",{credentials:"include",cache:"no-store",headers:pfCarteraHeaders()});
+    if(r.status===403){ await pfLockVisit(); return; }
     if(r.ok){ const body=await r.json(); remote=body.prefs; }
   }catch(e){ console.warn(e); }
   const still=await pfSessionEmail();
@@ -2511,7 +2594,7 @@ function pfExport(){
 }
 
 /* --- render general --- */
-function pfRender(full){ pfRenderHead(); pfRenderOps(); pfTools(); const wipe=$("pf-wipe"); if(wipe && !wipe.classList.contains("warn")) wipe.textContent=PF.wallet==="ALL"?"Borrar operaciones de todos los grupos":"Borrar operaciones de "+PF.wallet; if(full){ pfRenderCharts(); pfDca(); } }
+function pfRender(full){ if(!PF.unlocked){ pfShowLockGate(); return; } pfRenderHead(); pfRenderOps(); pfTools(); const wipe=$("pf-wipe"); if(wipe && !wipe.classList.contains("warn")) wipe.textContent=PF.wallet==="ALL"?"Borrar operaciones de todos los grupos":"Borrar operaciones de "+PF.wallet; if(full){ pfRenderCharts(); pfDca(); } }
 function pfAddWallet(){
   const raw=($("pf-wallet-name").value||"").trim();
   if(!raw){ $("pf-wallet-name").focus(); return; }
@@ -2551,15 +2634,18 @@ function initPf(){
     else { b.classList.add("warn"); b.textContent=all?`¿Borrar las ${n} operaciones de todos los grupos? Tocá de nuevo`:`¿Borrar las ${n} operaciones de ${PF.wallet}? Tocá de nuevo`; setTimeout(()=>{ b.classList.remove("warn"); pfRender(false); },5000); } });
   ["pf-target","pf-sell"].forEach(id=>$(id).addEventListener("input",pfTools));
   ["dca-amt","dca-freq","dca-n","dca-mode","dca-man"].forEach(id=>$(id).addEventListener("input",()=>pfDca()));
-  pfBoot();
+  const lockForm=$("pf-lock-form");
+  if(lockForm) lockForm.addEventListener("submit",pfSubmitUnlock);
+  if(PF.unlocked) pfBoot();
+  else pfShowLockGate();
   setInterval(()=>{
-    if(document.hidden||curTab!=="cartera"||!PF.acc) return;
+    if(document.hidden||curTab!=="cartera"||!PF.unlocked||!PF.acc) return;
     pfRenderHead(); pfTools();
     if(PF.coin==="ALL") pfHeldCoins().forEach(c=>{ if(!COINS.includes(c) || !S.px[c]) pfPollExtra(c); });
     else if(PF.coin && !COINS.includes(PF.coin)) pfPollExtra(PF.coin);
   },1000);
   setInterval(()=>{
-    if(document.hidden||curTab!=="cartera"||!PF.acc) return;
+    if(document.hidden||curTab!=="cartera"||!PF.unlocked||!PF.acc) return;
     const tt=$("tt"); if(tt&&tt.style.display==="block") return;
     pfRenderCharts();
   },3000);
@@ -2571,7 +2657,7 @@ function pfPollExtra(c){
   spot(`/api/v3/ticker/price?symbol=${encodeURIComponent(c)}USDT`).then(t=>{
     if(!t||!t.price) return;
     S.px[c]=+t.price;
-    if(curTab==="cartera"&&(PF.coin===c||PF.coin==="ALL")){ pfRenderHead(); pfTools(); }
+    if(curTab==="cartera"&&PF.unlocked&&(PF.coin===c||PF.coin==="ALL")){ pfRenderHead(); pfTools(); }
   }).catch(()=>{});
 }
 
@@ -3008,14 +3094,22 @@ function buildNav(){
 }
 function updateNavLabel(){ const b=$("nav-analisis"); if(b) b.textContent="Análisis · "+SEL; }
 function showTab(k,user){
+  const leavingCartera=curTab==="cartera" && k!=="cartera";
   curTab=k; store.set("mtc-tab",k); if(user) history.replaceState(null,"","#"+k);
   document.querySelectorAll("#nav button").forEach(b=>{ b.classList.toggle("on",b.dataset.k===k); b.setAttribute("aria-selected",b.dataset.k===k); });
   const vis=new Set(TABS[k].ids);
   document.querySelectorAll(".grid > section").forEach(s=>{ s.hidden=!vis.has(s.id); });
   $("tab-intro").textContent=TABS[k].intro; $("tab-intro").hidden=!TABS[k].intro;
+  if(leavingCartera) pfLockVisit();
+  if(k==="cartera"){
+    if(PF.unlocked) pfShowUnlockedSections();
+    else pfShowLockGate();
+  } else {
+    const lock=$("sec-pf-lock"); if(lock) lock.hidden=true;
+  }
   if(!TABDONE.has(k)){ TABDONE.add(k); if(TABINIT[k]) TABINIT[k](); }
   // los gráficos propios se redibujan al tamaño visible
-  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen") renderMap(); if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.acc) pfRender(true);
+  setTimeout(()=>{ if(k==="mercado"){ renderAlts(); loadFng(); } if(k==="derivados") loadDeriv(); if(k==="resumen") renderMap(); if(k==="ciclo"&&S.cyc) renderCycle(); if(k==="cartera"&&TABDONE.has("cartera")&&PF.unlocked&&PF.acc) pfRender(true);
     if(k==="operar"&&TABDONE.has("operar")){ const stale=COINS.some(c=>!S.tech[c]||Date.now()-S.tech[c].t>5*60e3); if(stale) loadDesk(); else renderDesk(); } },30);
   if(user) window.scrollTo({top:0});
 }
@@ -3034,7 +3128,9 @@ async function selectCoin(c){
   const saved=store.get("mtc-sel","BTC"); if(COINS.includes(saved)) SEL=saved;
   buildCoins(); renderAlerts();
   dashBindAccount();
-  setInterval(()=>{ dashBindAccount().then(email=>{ if(TABDONE.has("cartera") && email && PF.acc!==email) pfBoot(); if(!email && PF.acc) pfClearView(); }); }, 8000);
+  pfBootLock=pfLockServer();
+  addEventListener("pagehide",()=>{ pfHidePortfolio(); pfLockServer(); });
+  setInterval(()=>{ dashBindAccount().then(email=>{ if(TABDONE.has("cartera") && PF.unlocked && email && PF.acc!==email) pfBoot(); if(!email && PF.acc) pfClearView(); }); }, 8000);
   tv("tv-tape","ticker-tape",{symbols:[
     {proName:"BINANCE:BTCUSDT",title:"BTC"},{proName:"BINANCE:ETHUSDT",title:"ETH"},{proName:"BINANCE:SOLUSDT",title:"SOL"},
     {proName:"NASDAQ:NVDA",title:"NVIDIA"},{proName:"NASDAQ:ANT",title:"Anthropic"},{proName:"NASDAQ:SPCX",title:"SpaceX"},{proName:"NASDAQ:TSLA",title:"Tesla"},
@@ -3078,7 +3174,7 @@ async function selectCoin(c){
   document.addEventListener("visibilitychange",()=>{
     if(document.hidden) return;
     loadTickers();
-    dashBindAccount().then(email=>{ if(curTab==="cartera"){ if(email && PF.acc!==email) pfBoot(); else if(PF.acc){ pfRenderHead(); pfTools(); pfRenderCharts(); } } });
+    dashBindAccount().then(email=>{ if(curTab==="cartera" && PF.unlocked){ if(email && PF.acc!==email) pfBoot(); else if(PF.acc){ pfRenderHead(); pfTools(); pfRenderCharts(); } } });
     if(curTab==="resumen") renderRadar(true);
     if(curTab==="analisis"&&S.tech[SEL]){ renderTech(); renderLevels(); renderSignal(); loadBook(); loadDeriv(); }
     if(curTab==="ciclo"&&S.cyc) renderCycle();
@@ -3086,7 +3182,7 @@ async function selectCoin(c){
     if(curTab==="derivados") loadDeriv();
     if(curTab==="etf") loadTreasury();
   });
-  let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ renderAlts(); loadDeriv(); loadFng(); renderMap(); if(curTab==="ciclo"&&S.cyc) renderCycle(); if(curTab==="cartera"&&PF.acc) pfRenderCharts(); },300); });
+  let rz; addEventListener("resize",()=>{ clearTimeout(rz); rz=setTimeout(()=>{ renderAlts(); loadDeriv(); loadFng(); renderMap(); if(curTab==="ciclo"&&S.cyc) renderCycle(); if(curTab==="cartera"&&PF.unlocked&&PF.acc) pfRenderCharts(); },300); });
 })();
 </script>
 </body>
