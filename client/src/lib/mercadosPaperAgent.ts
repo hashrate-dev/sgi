@@ -2428,7 +2428,7 @@ export function narratePaper(
   }
 
   const last = book.notes[0];
-  let body = paras.filter(Boolean).slice(0, 4).join(" ");
+  const body = paras.filter(Boolean).slice(0, 4).join(" ");
   if (last && !events.length && body && roxyTooClose(body, last.body)) {
     return { at: last.at, tone: last.tone, title: last.title, body: last.body, fingerprint: last.fingerprint };
   }

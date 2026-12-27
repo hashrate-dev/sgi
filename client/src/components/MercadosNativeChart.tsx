@@ -1236,7 +1236,7 @@ export function MercadosNativeChart({
     const deleteHits: Array<{ x: number; y: number; r: number; id: string }> = [];
     const usedBadges: Array<{ x: number; y: number }> = [];
     const placeBadge = (x: number, y: number) => {
-      let px = Math.max(padL + 12, Math.min(w - padR - 12, x));
+      const px = Math.max(padL + 12, Math.min(w - padR - 12, x));
       let py = Math.max(priceTop + 12, Math.min(priceBot - 12, y));
       for (let n = 0; n < 10; n++) {
         if (!usedBadges.some((u) => Math.hypot(u.x - px, u.y - py) < 15)) break;

@@ -12,7 +12,12 @@ const ASIC_RECEIPT_PDF_PREFIX = "HRS_GROUP";
 
 /** Caracteres inválidos en nombres de archivo (Windows + control). */
 function stripInvalidFilenameChars(s: string): string {
-  return s.replace(/[<>:"/\\|?*\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim();
+  let out = "";
+  for (const ch of s) {
+    const code = ch.charCodeAt(0);
+    out += code < 32 || '<>:"/\\|?*'.includes(ch) ? " " : ch;
+  }
+  return out.replace(/\s+/g, " ").trim();
 }
 
 /** Segmento en MAYÚSCULAS, sin basura de filesystem. */
