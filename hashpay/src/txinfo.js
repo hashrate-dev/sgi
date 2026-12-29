@@ -22,7 +22,7 @@ export const CATS = {
 
 export const STATUS = {
   completed: ['ok', 'Completado'], pending: ['pending', 'En cola'], sending: ['pending', 'Enviando'],
-  broadcast: ['pending', 'Confirmando'], review: ['pending', 'En revisión'],
+  broadcast: ['pending', 'Confirmando'], review: ['pending', 'En revisión'], failed: ['fail', 'Fallida'],
 };
 
 export function describe(t) {
@@ -33,12 +33,11 @@ export function describe(t) {
     : c === 'sent' ? `Enviado a ${cp?.name ?? 'usuario Hashpay'}`
     : c === 'paid' ? `Pago a ${cp?.name ?? 'usuario Hashpay'}`
     : c === 'charged' ? `Cobro a ${cp?.name ?? 'usuario Hashpay'}`
-    : c === 'deposit' && !t.txHash ? 'Depósito de prueba'
-    : c === 'deposit' ? 'Depósito on-chain'
+        : c === 'deposit' ? 'Depósito on-chain'
     : CATS[c].label;
   const sub =
     c === 'buy' || c === 'sell' ? `${t.cardLast4 ? `Tarjeta •••• ${t.cardLast4}` : 'Tarjeta'} · Precio ${t.price?.toFixed(4)}`
-    : c === 'received' || c === 'sent' ? (t.memo ? `“${t.memo}” · ID ${cp?.uid ?? ''}` : `Transferencia interna${cp ? ` · ID ${cp.uid}` : ''}`)
+    : c === 'received' || c === 'sent' ? (t.memo ? `“${t.memo}” · ID ${cp?.uid ?? ''}` : `Envío Hashpay${cp ? ` · ID ${cp.uid}` : ''}`)
     : c === 'paid' || c === 'charged' ? [t.cardLast4 ? `Tarjeta virtual •••• ${t.cardLast4}` : 'Tarjeta virtual', t.memo].filter(Boolean).join(' · ')
     : `${t.network} · ${shortAddr(t.address)}`;
   return { c, title, sub, tone: CATS[c].tone, icon: CATS[c].icon };

@@ -39,7 +39,7 @@ export default function Auth() {
       <section className="auth-panel">
         <form className="auth-card stack" onSubmit={submit}>
           <div className="only-sm auth-logo"><Logo size={36} /></div>
-          <div className="notice">DEMO · Dinero y tarjetas simulados. No uses una contraseña ni una tarjeta real.</div>
+          <div className="notice">DEMO · Red de prueba TRON Nile con USDT sin valor real y tarjetas simuladas. No uses una contraseña ni una tarjeta real.</div>
           <h2>{mode === 'login' ? 'Iniciar sesión' : 'Crear cuenta'}</h2>
           {mode === 'register' && (
             <label className="field"><span>Nombre completo</span>

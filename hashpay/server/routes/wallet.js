@@ -4,6 +4,7 @@ import { requireAuth, userLimit } from '../auth.js';
 import { isAddress } from '../crypto.js';
 import { NETWORK, FEES, LIMITS } from '../config.js';
 import { getPrice } from '../market.js';
+import { HOT_ADDRESS, background, ensureLiquidity, hotWalletStatus, kick, queueOp, syncDeposits, syncOps } from '../chain.js';
 
 const r = asyncRouter();
 r.use(requireAuth);
@@ -12,8 +13,8 @@ const listWallets = async (userId) =>
   await db.prepare('SELECT id, network, address, type, label, created_at FROM wallets WHERE user_id = ? ORDER BY id').all(userId);
 
 r.get('/', async (req, res) => {
-  // Los retiros simulados se completan a los 10 segundos
-  await db.prepare("UPDATE transactions SET status = 'completed' WHERE user_id = ? AND type = 'withdraw' AND status = 'pending' AND created_at <= datetime('now', '-10 seconds')").run(req.user.id);
+  background(syncOps());
+  background(syncDeposits(req.user.id));
   res.json({
     balanceUsdt: await getBalance(req.user.id) / 1e6,
     wallets: await listWallets(req.user.id),
@@ -21,6 +22,8 @@ r.get('/', async (req, res) => {
     fees: FEES,
     limits: LIMITS,
     demo: true,
+    treasury: HOT_ADDRESS,
+    pending: (await db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE user_id = ? AND status IN ('pending','broadcast')").get(req.user.id)).n,
   });
 });
 
@@ -31,7 +34,7 @@ const ASSETS = [{ symbol: 'USDT', name: 'Tether USD', network: 'TRC20', decimals
 r.get('/assets', async (req, res) => {
   const available = await getBalance(req.user.id);
   const { m: pending } = await db.prepare(
-    "SELECT COALESCE(SUM(usdt_micro + fee_usdt_micro), 0) AS m FROM transactions WHERE user_id = ? AND type = 'withdraw' AND status IN ('pending','sending','broadcast','review')"
+    "SELECT COALESCE(SUM(usdt_micro + fee_usdt_micro), 0) AS m FROM transactions WHERE user_id = ? AND type IN ('withdraw','sell') AND status IN ('pending','sending','broadcast','review')"
   ).get(req.user.id);
   const rows = ASSETS.map((a, slot) => {
     const avail = available / 1e6, inProc = pending / 1e6, total = avail + inProc;
@@ -84,19 +87,21 @@ export async function findRecipient(raw) {
 
 const publicRecipient = (u) => ({ uid: u.uid, name: u.name.split(' ')[0], email: maskEmail(u.email) });
 
-// Transferencia interna: off-chain, instantánea y sin comisión
+// Envío entre usuarios: transferencia TRC20 en Nile de una wallet a la otra, sin comisión
 async function internalTransfer(fromId, toId, amountMicro, memo = null) {
-  const addr = async (id) => (await db.prepare("SELECT address FROM wallets WHERE user_id = ? AND type = 'custodial'").get(id)).address;
-  return await transaction(async () => {
+  if (await getBalance(fromId) < amountMicro) throw new HttpError(400, 'Saldo insuficiente');
+  await ensureLiquidity();
+  const { id, op } = await transaction(async () => {
     await addBalance(fromId, -amountMicro);
-    await addBalance(toId, amountMicro);
+    const op = await queueOp({ fromUser: fromId, toUser: toId, micro: amountMicro });
     const ins = db.prepare(
-      `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, counterparty_id, memo)
-       VALUES (?, ?, 'completed', ?, 0, 'INTERNAL', ?, ?, ?)`
+      `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, counterparty_id, memo, op_id)
+       VALUES (?, ?, 'pending', ?, 0, 'INTERNAL', ?, ?, ?, ?)`
     );
-    await ins.run(toId, 'deposit', amountMicro, await addr(fromId), fromId, memo);
-    return (await ins.run(fromId, 'withdraw', amountMicro, await addr(toId), toId, memo)).lastInsertRowid;
+    await ins.run(toId, 'deposit', amountMicro, op.from, fromId, memo, op.id);
+    return { id: (await ins.run(fromId, 'withdraw', amountMicro, op.to, toId, memo, op.id)).lastInsertRowid, op };
   });
+  return { id, ...await kick(op.id) };
 }
 
 const lookupLimit = userLimit('lookup', 60);
@@ -117,8 +122,8 @@ r.post('/send', moveLimit, async (req, res) => {
   if (!u) throw new HttpError(404, 'No existe ninguna cuenta Hashpay con ese email o ID');
   if (u.user_id === req.user.id) throw new HttpError(400, 'No podés enviarte a vos mismo');
   const memo = String(req.body.memo || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80) || null;
-  const id = await internalTransfer(req.user.id, u.user_id, Math.round(amount * 1e6), memo);
-  res.status(201).json({ id, to: publicRecipient(u), amount, balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  const out = await internalTransfer(req.user.id, u.user_id, Math.round(amount * 1e6), memo);
+  res.status(201).json({ ...out, to: publicRecipient(u), amount, balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
 // Consulta si una dirección pertenece a un usuario Hashpay (para mostrar "transferencia interna")
@@ -131,7 +136,7 @@ r.get('/lookup', lookupLimit, async (req, res) => {
   res.json({ internal: true, name: u.name.split(' ')[0], email: maskEmail(u.email) });
 });
 
-// Retiro simulado: descuenta el saldo y queda pendiente unos segundos
+// Retiro on-chain desde la wallet del usuario
 r.post('/withdraw', moveLimit, async (req, res) => {
   const address = String(req.body.address || '').trim();
   const amount = Number(req.body.amount);
@@ -144,41 +149,48 @@ r.post('/withdraw', moveLimit, async (req, res) => {
 
   const amountMicro = Math.round(amount * 1e6);
 
-  // Destino = wallet de otro usuario Hashpay -> transferencia interna (off-chain, instantánea, sin comisión)
+  // Destino = wallet de otro usuario Hashpay -> envío entre usuarios
   const recipient = await findInternal(address);
   if (recipient) {
-    const id = await internalTransfer(req.user.id, recipient.user_id, amountMicro);
-    return res.status(201).json({ id, internal: true, balanceUsdt: await getBalance(req.user.id) / 1e6 });
+    const out = await internalTransfer(req.user.id, recipient.user_id, amountMicro);
+    return res.status(201).json({ ...out, internal: true, balanceUsdt: await getBalance(req.user.id) / 1e6 });
   }
+  if (address === NETWORK.contract) throw new HttpError(400, 'No podés retirar al contrato del token');
+  if (await getBalance(req.user.id) < amountMicro) throw new HttpError(400, 'Saldo insuficiente');
+  await ensureLiquidity();
 
-  const feeMicro = Math.round(FEES.withdrawUsdt * 1e6);
-  const tx = await transaction(async () => {
-    await addBalance(req.user.id, -(amountMicro + feeMicro));
+  const { id, op } = await transaction(async () => {
+    await addBalance(req.user.id, -amountMicro);
+    const op = await queueOp({ fromUser: req.user.id, toAddress: address, micro: amountMicro });
     const { lastInsertRowid } = await db.prepare(
-      `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, tx_hash)
-       VALUES (?, 'withdraw', 'pending', ?, ?, ?, ?, NULL)`
-    ).run(req.user.id, amountMicro, feeMicro, NETWORK.id, address);
-    return lastInsertRowid;
+      `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, op_id)
+       VALUES (?, 'withdraw', 'pending', ?, 0, ?, ?, ?)`
+    ).run(req.user.id, amountMicro, NETWORK.id, address, op.id);
+    return { id: lastInsertRowid, op };
   });
-  res.status(201).json({ id: tx, balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  res.status(201).json({ id, ...await kick(op.id), balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
-// Depósito de prueba con fondos simulados
-r.post('/deposit-demo', userLimit('deposit', 10), async (req, res) => {
+// USDT de prueba enviados desde la tesorería de Hashpay en Nile
+r.post('/deposit-demo', userLimit('deposit', 5, 3600_000), async (req, res) => {
   const amount = Number(req.body.amount);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > 5000) throw new HttpError(400, 'Monto inválido (máx 5000)');
-  const wallet = await db.prepare("SELECT address FROM wallets WHERE user_id = ? AND type = 'custodial'").get(req.user.id);
+  if (!Number.isFinite(amount) || amount < 1 || amount > LIMITS.maxDemoDeposit) throw new HttpError(400, `Monto inválido (1 a ${LIMITS.maxDemoDeposit})`);
   const micro = Math.round(amount * 1e6);
-  await transaction(async () => {
-    await addBalance(req.user.id, micro);
-    await db.prepare(
-      `INSERT INTO transactions (user_id, type, status, usdt_micro, network, address, tx_hash)
-       VALUES (?, 'deposit', 'completed', ?, ?, ?, NULL)`
-    ).run(req.user.id, micro, NETWORK.id, wallet.address);
+  await ensureLiquidity(micro);
+  const { id, op } = await transaction(async () => {
+    const op = await queueOp({ toUser: req.user.id, micro });
+    const { lastInsertRowid } = await db.prepare(
+      `INSERT INTO transactions (user_id, type, status, usdt_micro, network, address, op_id)
+       VALUES (?, 'deposit', 'pending', ?, ?, ?, ?)`
+    ).run(req.user.id, micro, NETWORK.id, op.from, op.id);
+    return { id: lastInsertRowid, op };
   });
-  res.status(201).json({ balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  res.status(201).json({ id, ...await kick(op.id), balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
-r.get('/network', (req, res) => res.json({ network: NETWORK, hot: null }));
+r.get('/network', lookupLimit, async (req, res) => {
+  const hot = await hotWalletStatus().catch(() => ({ address: HOT_ADDRESS, trx: null, usdt: null }));
+  res.json({ network: NETWORK, hot });
+});
 
 export default r;

@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { fmtUsd, fmtUsdt } from '../format.js';
 import { Coin } from './ui.jsx';
 import Icon from './icons.jsx';
+import { useApp } from '../store.jsx';
+import { AddressLink } from './Explorer.jsx';
 
 // Paleta categórica (modo oscuro), orden fijo: el color sigue al activo, nunca a su ranking
 const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23'];
@@ -17,6 +19,7 @@ export function WalletHero({ assets, demo, busy, onDemo, onAction, actions = ['d
   const toggle = () => { localStorage.setItem(HIDE_KEY, hide ? '0' : '1'); setHide(!hide); };
   const m = (s) => (hide ? '••••••' : s);
   const usdt = assets?.assets.find((a) => a.symbol === 'USDT');
+  const mine = useApp().wallet?.wallets.find((w) => w.type === 'custodial');
   return (
     <div className="wallet-hero hero-v2">
       <div className="wallet-hero-main">
@@ -29,7 +32,8 @@ export function WalletHero({ assets, demo, busy, onDemo, onAction, actions = ['d
         <div className="hero-stats">
           <div><span>Disponible</span><b className="num">{usdt ? m(fmtUsdt(usdt.available)) : '—'} USDT</b></div>
           {usdt?.inProcess > 0 && <div><span>En proceso</span><b className="num">{m(fmtUsdt(usdt.inProcess))} USDT</b></div>}
-          <div><span>Red</span><b>TRON · TRC20</b></div>
+          <div><span>Red</span><b>TRON Nile · TRC20</b></div>
+          {mine && <div><span>Tu wallet</span><b><AddressLink address={mine.address}>Ver en Tronscan ↗</AddressLink></b></div>}
         </div>
       </div>
       <div className="wallet-actions">
@@ -38,7 +42,7 @@ export function WalletHero({ assets, demo, busy, onDemo, onAction, actions = ['d
             <span className="action-ic"><Icon name={ACTIONS[k][0]} size={20} /></span>{ACTIONS[k][1]}
           </button>
         ))}
-        {demo && <button className="btn btn-ghost btn-sm demo-btn" disabled={busy} onClick={onDemo}>+ Depósito de prueba (100 USDT)</button>}
+        {demo && <button className="btn btn-ghost btn-sm demo-btn" disabled={busy} onClick={onDemo}>{busy ? 'Enviando a Nile…' : '+ Pedir 100 USDT de prueba'}</button>}
       </div>
     </div>
   );

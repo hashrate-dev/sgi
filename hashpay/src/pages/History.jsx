@@ -4,6 +4,7 @@ import { useApp, go } from '../store.jsx';
 import { query } from '../query.js';
 import Icon from '../components/icons.jsx';
 import TxRow from '../components/TxRow.jsx';
+import { AddressLink, TxLink } from '../components/Explorer.jsx';
 import { fmtUsd, fmtUsdt, shortAddr } from '../format.js';
 import { Modal } from '../components/ui.jsx';
 import { categorize, CATS, STATUS, describe } from '../txinfo.js';
@@ -42,7 +43,8 @@ export default function History() {
   const [period, setPeriod] = useState('30');
   const [q, setQ] = useState('');
   const [shown, setShown] = useState(PAGE);
-  const [sel, setSel] = useState(null);
+  const [picked, setSel] = useState(null);
+  const sel = picked && (txs?.find((t) => t.id === picked.id) ?? picked);
 
   useEffect(() => {
     const load = () => api.get('/transactions?limit=200').then((d) => setTxs(d.transactions)).catch(() => {});
@@ -75,6 +77,7 @@ export default function History() {
   const stats = useMemo(() => {
     let inU = 0, outU = 0, bought = 0, sold = 0;
     for (const t of inPeriod) {
+      if (t.status === 'failed') continue;
       const c = categorize(t);
       if (CATS[c].tone === 'in') inU += t.usdt; else outU += t.usdt;
       if (c === 'buy') bought += t.usd || 0;
@@ -111,7 +114,6 @@ export default function History() {
   };
 
   const copy = (v, label) => copyTo(v, label === 'Dirección' ? 'Dirección copiada' : label + ' copiado');
-  const explorer = wallet?.network?.explorer;
 
   // Solo los filtros que tienen algo (y el que está elegido)
   const filters = FILTERS.filter(([k]) => k === 'all' || counts[k] || k === f);
@@ -186,17 +188,19 @@ export default function History() {
               {sel.cardLast4 && <div className="kv"><span>Tarjeta</span><span>{sel.network === 'CARD' ? 'Virtual ' : ''}•••• {sel.cardLast4}</span></div>}
               {sel.counterparty && <div className="kv"><span>{d.c === 'sent' || d.c === 'paid' ? 'Destinatario' : 'Remitente'}</span><span>{sel.counterparty.name} · {sel.counterparty.email} · ID {sel.counterparty.uid}</span></div>}
               {sel.memo && <div className="kv"><span>Nota</span><span>“{sel.memo}”</span></div>}
-              {sel.network && <div className="kv"><span>Red</span><span>{sel.network === 'INTERNAL' || sel.network === 'CARD' ? 'Interna Hashpay (sin blockchain)' : `${wallet?.network?.name ?? 'TRON'} (TRC20)`}</span></div>}
-              {sel.address && sel.network !== 'INTERNAL' && (
-                <div className="kv"><span>Dirección</span><span className="row" style={{ gap: 6 }}><span className="num">{shortAddr(sel.address)}</span><button className="link-btn" onClick={() => copy(sel.address, 'Dirección')}>Copiar</button></span></div>
+              {sel.network && <div className="kv"><span>Red</span><span>{wallet?.network?.name ?? 'TRON Nile'} (TRC20)</span></div>}
+              {sel.address && (
+                <div className="kv"><span>{d.tone === 'in' ? 'Desde' : 'Hacia'}</span><span className="row" style={{ gap: 6 }}><span className="num">{shortAddr(sel.address)}</span><button className="link-btn" onClick={() => copy(sel.address, 'Dirección')}>Copiar</button><AddressLink address={sel.address} /></span></div>
               )}
               {sel.txHash && (
                 <div className="kv"><span>Hash</span><span className="row" style={{ gap: 6 }}>
                   <span className="num">{shortAddr(sel.txHash)}</span>
                   <button className="link-btn" onClick={() => copy(sel.txHash, 'Hash')}>Copiar</button>
-                  {explorer && <a href={explorer + sel.txHash} target="_blank" rel="noreferrer">Tronscan ↗</a>}
+                  <TxLink hash={sel.txHash} />
                 </span></div>
               )}
+              {!sel.txHash && sel.status !== 'failed' && <div className="kv"><span>Hash</span><span className="muted">Enviando a la red…</span></div>}
+              {sel.status === 'failed' && <div className="kv"><span>Motivo</span><span className="red">{sel.note || 'No se completó'}</span></div>}
             </div>
             {sel.counterparty && (d.c === 'sent' || d.c === 'paid') && (
               <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={() => go(`${d.c === 'sent' ? 'send' : 'pay'}?to=${sel.counterparty.uid}&amount=${sel.usdt}`)}>{d.c === 'sent' ? 'Repetir envío' : 'Repetir pago'}</button>

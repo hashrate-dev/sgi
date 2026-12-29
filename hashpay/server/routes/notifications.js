@@ -12,7 +12,7 @@ r.get('/', async (req, res) => {
     `SELECT t.id, t.usdt_micro, t.network, t.tx_hash, t.created_at, c.name AS cp_name, c.uid AS cp_uid
      FROM transactions t LEFT JOIN users c ON c.id = t.counterparty_id
      WHERE t.user_id = ? AND t.id > ? AND t.type = 'deposit' AND t.status = 'completed'
-       AND (t.network IN ('INTERNAL', 'CARD') OR t.tx_hash IS NOT NULL)
+       AND (t.network IN ('INTERNAL', 'CARD') OR (t.tx_hash IS NOT NULL AND t.op_id IS NULL))
      ORDER BY t.id LIMIT 20`
   ).all(req.user.id, seen);
   res.json({

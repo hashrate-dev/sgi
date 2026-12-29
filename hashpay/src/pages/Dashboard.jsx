@@ -14,7 +14,7 @@ const greeting = () => {
 };
 
 export default function Dashboard() {
-  const { user, wallet, market, notify, copy } = useApp();
+  const { user, wallet, market, notify, copy, refreshWallet } = useApp();
   const [txs, setTxs] = useState(null);
   const [assets] = useAssets();
   const [cards, setCards] = useState(null);
@@ -25,7 +25,7 @@ export default function Dashboard() {
     load();
     const t = setInterval(load, 10000);
     return () => clearInterval(t);
-  }, [wallet?.balanceUsdt]);
+  }, [wallet?.balanceUsdt, wallet?.pending]);
   useEffect(() => { api.get('/cards').then((d) => setCards(d.cards)).catch(() => {}); }, []);
 
   const up = (market?.change24h ?? 0) >= 0;
@@ -34,14 +34,14 @@ export default function Dashboard() {
   );
   const demoDeposit = async () => {
     setBusy(true);
-    try { await api.post('/wallet/deposit-demo', { amount: 100 }); notify('Depósito de prueba: +100 USDT'); } catch (e) { notify(e.message, true); }
+    try { await api.post('/wallet/deposit-demo', { amount: 100 }); await refreshWallet(); notify('100 USDT de prueba en camino por Nile'); } catch (e) { notify(e.message, true); }
     setBusy(false);
   };
 
   // Primeros pasos (se calculan con datos reales de la cuenta)
   const steps = [
     { done: cards?.length > 0, t: 'Agregá una tarjeta', d: 'Para comprar y vender USDT', to: 'cards?add=1' },
-    { done: txs?.some((t) => t.type === 'buy'), t: 'Comprá tus primeros USDT', d: 'Con tu tarjeta, al instante', to: 'trade' },
+    { done: txs?.some((t) => t.type === 'buy'), t: 'Comprá tus primeros USDT', d: 'Con tu tarjeta de prueba', to: 'trade' },
     { done: txs?.some((t) => t.network === 'INTERNAL' && t.type === 'withdraw'), t: 'Enviá USDT a alguien', d: 'Gratis, con su email o ID', to: 'send' },
     { done: wallet?.wallets?.some((w) => w.type === 'external'), t: 'Vinculá tu wallet', d: 'TronLink u otra wallet TRC20', to: 'wallet' },
   ];

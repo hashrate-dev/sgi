@@ -3,6 +3,7 @@ import { db, transaction, getBalance, addBalance, HttpError } from '../db.js';
 import { requireAuth, userLimit } from '../auth.js';
 import { quoteBuy, quoteSell, quoteToJson } from '../quote.js';
 import { getMarket } from '../market.js';
+import { HOT_ADDRESS, background, ensureLiquidity, kick, queueOp, syncOps } from '../chain.js';
 
 const r = asyncRouter();
 
@@ -25,8 +26,8 @@ const getCard = async (userId, cardId) => {
 };
 
 const insertTx = db.prepare(
-  `INSERT INTO transactions (user_id, type, status, usd_cents, usdt_micro, fee_usd_cents, price, card_id, card_last4)
-   VALUES (?, ?, 'completed', ?, ?, ?, ?, ?, ?)`
+  `INSERT INTO transactions (user_id, type, status, usd_cents, usdt_micro, fee_usd_cents, price, card_id, card_last4, network, address, op_id)
+   VALUES (?, ?, 'pending', ?, ?, ?, ?, ?, ?, 'TRC20', ?, ?)`
 );
 
 // USD (tarjeta) -> USDT. Cobro SIMULADO: acá iría el proveedor (Transak/MoonPay/Stripe).
@@ -34,28 +35,33 @@ const tradeLimit = userLimit('trade', 30);
 r.post('/buy', tradeLimit, async (req, res) => {
   const card = await getCard(req.user.id, req.body.cardId);
   const q = quoteBuy(req.body.amount);
-  const id = await transaction(async () => {
-    await addBalance(req.user.id, q.usdtMicro);
-    return (await insertTx.run(req.user.id, 'buy', q.usdCents, q.usdtMicro, q.feeCents, q.price, card.id, card.last4)).lastInsertRowid;
+  await ensureLiquidity(q.usdtMicro);
+  const { id, op } = await transaction(async () => {
+    const op = await queueOp({ toUser: req.user.id, micro: q.usdtMicro });
+    return { id: (await insertTx.run(req.user.id, 'buy', q.usdCents, q.usdtMicro, q.feeCents, q.price, card.id, card.last4, op.from, op.id)).lastInsertRowid, op };
   });
-  res.status(201).json({ id, ...quoteToJson(q), balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  res.status(201).json({ id, ...await kick(op.id), ...quoteToJson(q), balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
 // USDT -> USD (a la tarjeta). Payout SIMULADO.
 r.post('/sell', tradeLimit, async (req, res) => {
   const card = await getCard(req.user.id, req.body.cardId);
   const q = quoteSell(req.body.amount);
-  const id = await transaction(async () => {
+  if (await getBalance(req.user.id) < q.usdtMicro) throw new HttpError(400, 'Saldo insuficiente');
+  await ensureLiquidity();
+  const { id, op } = await transaction(async () => {
     await addBalance(req.user.id, -q.usdtMicro);
-    return (await insertTx.run(req.user.id, 'sell', q.usdCents, q.usdtMicro, q.feeCents, q.price, card.id, card.last4)).lastInsertRowid;
+    const op = await queueOp({ fromUser: req.user.id, toAddress: HOT_ADDRESS, micro: q.usdtMicro });
+    return { id: (await insertTx.run(req.user.id, 'sell', q.usdCents, q.usdtMicro, q.feeCents, q.price, card.id, card.last4, op.to, op.id)).lastInsertRowid, op };
   });
-  res.status(201).json({ id, ...quoteToJson(q), balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  res.status(201).json({ id, ...await kick(op.id), ...quoteToJson(q), balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
 r.get('/transactions', async (req, res) => {
+  background(syncOps());
   const limit = Math.min(Number(req.query.limit) || 50, 200);
   const rows = await db.prepare(
-    `SELECT t.*, c.uid AS cp_uid, c.name AS cp_name, c.email AS cp_email FROM transactions t LEFT JOIN users c ON c.id = t.counterparty_id WHERE t.user_id = ? AND t.status != 'failed' ORDER BY t.id DESC LIMIT ?`
+    `SELECT t.*, c.uid AS cp_uid, c.name AS cp_name, c.email AS cp_email FROM transactions t LEFT JOIN users c ON c.id = t.counterparty_id WHERE t.user_id = ? ORDER BY t.id DESC LIMIT ?`
   ).all(req.user.id, limit);
   res.json({
     transactions: rows.map((t) => ({

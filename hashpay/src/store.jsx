@@ -59,6 +59,14 @@ export function AppProvider({ children }) {
     return () => clearInterval(t);
   }, [user, online, refreshWallet]);
 
+  // Mientras hay operaciones en camino en Nile se consulta más seguido
+  const busyChain = !!wallet?.pending;
+  useEffect(() => {
+    if (!busyChain) return;
+    const t = setInterval(() => !document.hidden && refreshWallet(), 4000);
+    return () => clearInterval(t);
+  }, [busyChain, refreshWallet]);
+
   // ¿Se publicó una versión nueva mientras la pestaña estaba abierta?
   useEffect(() => {
     const mine = document.querySelector('script[src*="/assets/index-"]')?.getAttribute('src');
@@ -89,9 +97,9 @@ export function AppProvider({ children }) {
             body: n.charge
               ? `De ${n.from ? `${n.from.name} (ID ${n.from.uid})` : 'un usuario Hashpay'} · Cobro con tarjeta virtual`
               : n.internal
-              ? `De ${n.from ? `${n.from.name} (ID ${n.from.uid})` : 'un usuario Hashpay'} · Transferencia interna`
-              : 'Depósito on-chain confirmado · TRON (TRC20)',
-            href: '#/history',
+              ? `De ${n.from ? `${n.from.name} (ID ${n.from.uid})` : 'un usuario Hashpay'} · Envío Hashpay en Nile`
+              : 'Depósito on-chain confirmado · TRON Nile (TRC20)',
+            href: '#/history?id=' + n.id,
           });
         }
         await api.post('/notifications/ack', { upTo: notifications[notifications.length - 1].id });

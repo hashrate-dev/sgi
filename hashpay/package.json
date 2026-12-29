@@ -1,9 +1,9 @@
 {
   "name": "hashpay",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
-  "description": "Hashpay: demo de billetera USD <-> USDT con fondos simulados.",
+  "description": "Hashpay: demo de billetera USD <-> USDT en la red de prueba TRON Nile.",
   "engines": {
     "node": "24.x"
   },
@@ -15,16 +15,30 @@
   },
   "dependencies": {
     "@libsql/client": "^0.18.0",
+    "@noble/curves": "^1.9.8",
+    "@noble/hashes": "^1.8.2",
+    "@scure/base": "^1.2.6",
+    "@vercel/functions": "^4.0.8",
     "cookie-parser": "^1.4.7",
     "express": "^4.22.3",
     "jsqr": "^1.4.0",
     "qrcode": "^1.5.4",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "tronweb": "^6.5.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^4.7.0",
     "concurrently": "^10.1.0",
     "vite": "^5.4.21"
+  },
+  "overrides": {
+    "tronweb": {
+      "axios": "1.23.0",
+      "semver": "7.8.6"
+    },
+    "ethers": {
+      "ws": "8.23.4"
+    }
   }
 }
