@@ -13,6 +13,16 @@ const ACTIONS = {
   deposit: ['inbox', 'Depositar'], withdraw: ['outbox', 'Retirar'], send: ['send', 'Enviar'], pay: ['scan', 'Pagar'], buy: ['plus', 'Comprar'], sell: ['minus', 'Vender'],
 };
 
+// Pedido diario de USDT de prueba
+export function ClaimButton({ busy, onClaim, className }) {
+  const { wallet } = useApp();
+  const amount = wallet?.limits?.dailyClaim ?? 1000;
+  const next = wallet?.nextClaimAt > Date.now() ? new Date(wallet.nextClaimAt) : null;
+  const label = next ? `Próximo pedido: ${next.toLocaleString('es', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`
+    : busy ? 'Enviando a Nile…' : `+ Pedir ${amount} USDT de prueba`;
+  return <button className={'btn btn-ghost ' + className} disabled={busy || !!next} onClick={onClaim} title={`${amount} USDT de prueba una vez cada 24 horas`}>{label}</button>;
+}
+
 // `actions`: accesos a mostrar; el primero es el destacado
 export function WalletHero({ assets, demo, busy, onDemo, onAction, actions = ['deposit', 'withdraw', 'send', 'buy', 'sell'] }) {
   const [hide, setHide] = useState(() => localStorage.getItem(HIDE_KEY) === '1');
@@ -42,7 +52,7 @@ export function WalletHero({ assets, demo, busy, onDemo, onAction, actions = ['d
             <span className="action-ic"><Icon name={ACTIONS[k][0]} size={20} /></span>{ACTIONS[k][1]}
           </button>
         ))}
-        {demo && <button className="btn btn-ghost btn-sm demo-btn" disabled={busy} onClick={onDemo}>{busy ? 'Enviando a Nile…' : '+ Pedir 100 USDT de prueba'}</button>}
+        {demo && <ClaimButton className="btn-sm demo-btn" busy={busy} onClaim={onDemo} />}
       </div>
     </div>
   );

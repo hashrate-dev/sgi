@@ -10,7 +10,7 @@ Es un proyecto independiente dentro de este repositorio. El despliegue de `sgi` 
 - Solo funciona en TRON Nile. El nodo, el contrato de USDT y el explorador están fijos en `server/config.js`, y antes de firmar se verifica que el nodo sea Nile.
 - Cada cuenta tiene su propia wallet de prueba. La llave se guarda cifrada con AES-256-GCM.
 - Todos los movimientos son transferencias TRC20 visibles en [Nile Tronscan](https://nile.tronscan.org):
-  - Compras y USDT de prueba: de la tesorería de Hashpay a la wallet del usuario.
+  - Compras y USDT de prueba: de la tesorería de Hashpay a la wallet del usuario. Cada usuario puede pedir 1000 USDT de prueba una vez cada 24 horas.
   - Ventas: de la wallet del usuario a la tesorería.
   - Envíos y pagos con tarjeta virtual: de la wallet de quien envía a la de quien recibe.
   - Retiros: de la wallet del usuario a la dirección externa.
