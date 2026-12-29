@@ -34,7 +34,7 @@ export default function Dashboard() {
   );
   const demoDeposit = async () => {
     setBusy(true);
-    try { await api.post('/wallet/deposit-demo', { amount: 100 }); await refreshWallet(); notify('100 USDT de prueba en camino por Nile'); } catch (e) { notify(e.message, true); }
+    try { const r = await api.post('/wallet/deposit-demo', {}); await refreshWallet(); notify(`${r.amount} USDT de prueba en camino por Nile`); } catch (e) { notify(e.message, true); refreshWallet(); }
     setBusy(false);
   };
 

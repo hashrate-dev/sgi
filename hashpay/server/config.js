@@ -57,5 +57,5 @@ export const LIMITS = {
   minUsd: 10, maxUsd: 10000,
   minUsdt: 10, maxUsdt: 10000,
   minWithdraw: 5,
-  maxDemoDeposit: 100,
+  dailyClaim: 1000,
 };

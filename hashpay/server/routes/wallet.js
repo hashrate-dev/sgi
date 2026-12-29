@@ -12,6 +12,23 @@ r.use(requireAuth);
 const listWallets = async (userId) =>
   await db.prepare('SELECT id, network, address, type, label, created_at FROM wallets WHERE user_id = ? ORDER BY id').all(userId);
 
+const CLAIM_COOLDOWN = 24 * 3600_000;
+// Cuándo puede volver a pedir USDT de prueba. Un pedido que falló no cuenta.
+async function nextClaimAt(userId) {
+  const { at } = await db.prepare(
+    `SELECT MAX(o.created_at) AS at FROM chain_ops o JOIN transactions t ON t.op_id = o.id
+     WHERE t.user_id = ? AND t.type = 'deposit' AND o.from_user IS NULL AND o.status != 'failed'`
+  ).get(userId);
+  const next = (at || 0) + CLAIM_COOLDOWN;
+  return next > Date.now() ? next : null;
+}
+async function checkClaim(userId) {
+  const next = await nextClaimAt(userId);
+  if (!next) return;
+  const h = Math.ceil((next - Date.now()) / 3600_000);
+  throw new HttpError(429, `Ya pediste tus USDT de prueba de hoy. Podés volver a pedir en ${h} h.`);
+}
+
 r.get('/', async (req, res) => {
   background(syncOps());
   background(syncDeposits(req.user.id));
@@ -23,6 +40,7 @@ r.get('/', async (req, res) => {
     limits: LIMITS,
     demo: true,
     treasury: HOT_ADDRESS,
+    nextClaimAt: await nextClaimAt(req.user.id),
     pending: (await db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE user_id = ? AND status IN ('pending','broadcast')").get(req.user.id)).n,
   });
 });
@@ -171,13 +189,13 @@ r.post('/withdraw', moveLimit, async (req, res) => {
   res.status(201).json({ id, ...await kick(op.id), balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
-// USDT de prueba enviados desde la tesorería de Hashpay en Nile
-r.post('/deposit-demo', userLimit('deposit', 5, 3600_000), async (req, res) => {
-  const amount = Number(req.body.amount);
-  if (!Number.isFinite(amount) || amount < 1 || amount > LIMITS.maxDemoDeposit) throw new HttpError(400, `Monto inválido (1 a ${LIMITS.maxDemoDeposit})`);
-  const micro = Math.round(amount * 1e6);
+// USDT de prueba enviados desde la tesorería de Hashpay en Nile: monto fijo, una vez cada 24 horas
+r.post('/deposit-demo', userLimit('deposit', 10), async (req, res) => {
+  const micro = LIMITS.dailyClaim * 1e6;
+  await checkClaim(req.user.id);
   await ensureLiquidity(micro);
   const { id, op } = await transaction(async () => {
+    await checkClaim(req.user.id);
     const op = await queueOp({ toUser: req.user.id, micro });
     const { lastInsertRowid } = await db.prepare(
       `INSERT INTO transactions (user_id, type, status, usdt_micro, network, address, op_id)
@@ -185,7 +203,7 @@ r.post('/deposit-demo', userLimit('deposit', 5, 3600_000), async (req, res) => {
     ).run(req.user.id, micro, NETWORK.id, op.from, op.id);
     return { id: lastInsertRowid, op };
   });
-  res.status(201).json({ id, ...await kick(op.id), balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  res.status(201).json({ id, amount: LIMITS.dailyClaim, ...await kick(op.id), balanceUsdt: await getBalance(req.user.id) / 1e6 });
 });
 
 r.get('/network', lookupLimit, async (req, res) => {

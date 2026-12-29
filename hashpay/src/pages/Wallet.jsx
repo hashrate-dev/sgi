@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { api } from '../api.js';
 import { useAssets } from '../useAssets.js';
 import { useApp, go } from '../store.jsx';
-import { WalletHero, AssetsCard } from '../components/WalletOverview.jsx';
+import { WalletHero, AssetsCard, ClaimButton } from '../components/WalletOverview.jsx';
 import { query } from '../query.js';
 import { fmtUsdt, shortAddr } from '../format.js';
 import { Modal } from '../components/ui.jsx';
@@ -55,8 +55,8 @@ export default function Wallet() {
   };
 
   const demoDeposit = () => run(async () => {
-    const r = await api.post('/wallet/deposit-demo', { amount: 100 });
-    setLast({ ...r, title: 'Depósito de prueba: 100 USDT' });
+    const r = await api.post('/wallet/deposit-demo', {}).catch((e) => { refreshWallet(); throw e; });
+    setLast({ ...r, title: `Depósito de prueba: ${r.amount} USDT` });
     await refreshWallet();
   });
 
@@ -116,7 +116,8 @@ export default function Wallet() {
               <div className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
                 Se acredita solo en ~1 minuto ({wallet.network.confirmations} confirmaciones) · <AddressLink address={custodial.address}>Ver en Tronscan ↗</AddressLink>
               </div>
-              <button className="btn btn-ghost btn-block" disabled={busy} onClick={demoDeposit}>{busy ? 'Enviando a Nile…' : '+ Pedir 100 USDT de prueba'}</button>
+              <ClaimButton className="btn-block" busy={busy} onClaim={demoDeposit} />
+              <div className="muted" style={{ fontSize: 12, textAlign: 'center' }}>Podés pedir {wallet.limits?.dailyClaim ?? 1000} USDT de prueba una vez cada 24 horas.</div>
               <details className="more"><summary>¿Preferís usar el faucet de Nile?</summary>
                 <div className="muted">Pedí USDT gratis en el <a href={wallet.network.faucet} target="_blank" rel="noreferrer">faucet de Nile ↗</a> y mandalos a esta dirección. Contrato USDT: <AddressLink address={wallet.network.contract}>{shortAddr(wallet.network.contract)} ↗</AddressLink>.</div>
               </details>
