@@ -3,7 +3,7 @@ import { db, transaction, getBalance, addBalance, HttpError } from '../db.js';
 import { requireAuth, userLimit } from '../auth.js';
 import { quoteBuy, quoteSell, quoteToJson } from '../quote.js';
 import { getMarket } from '../market.js';
-import { HOT_ADDRESS, background, ensureLiquidity, kick, queueOp, syncOps } from '../chain.js';
+import { HOT_ADDRESS, background, ensureFees, ensureLiquidity, kick, queueOp, syncOps } from '../chain.js';
 
 const r = asyncRouter();
 
@@ -48,7 +48,7 @@ r.post('/sell', tradeLimit, async (req, res) => {
   const card = await getCard(req.user.id, req.body.cardId);
   const q = quoteSell(req.body.amount);
   if (await getBalance(req.user.id) < q.usdtMicro) throw new HttpError(400, 'Saldo insuficiente');
-  await ensureLiquidity();
+  await ensureFees(req.user.id, { toAddress: HOT_ADDRESS }, q.usdtMicro);
   const { id, op } = await transaction(async () => {
     await addBalance(req.user.id, -q.usdtMicro);
     const op = await queueOp({ fromUser: req.user.id, toAddress: HOT_ADDRESS, micro: q.usdtMicro });

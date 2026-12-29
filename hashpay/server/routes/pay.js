@@ -7,7 +7,7 @@ import { encrypt, decrypt } from '../crypto.js';
 import { WALLET_ENC_KEY } from '../config.js';
 import { verifyPassword } from './cards.js';
 import { findRecipient } from './wallet.js';
-import { background, ensureLiquidity, kick, queueOp, syncOps } from '../chain.js';
+import { background, ensureFees, kick, queueOp, syncOps } from '../chain.js';
 
 // Tarjeta de débito virtual Hashpay (SIMULADA): paga con el saldo USDT y solo funciona entre cuentas Hashpay.
 // Una tarjeta aceptada en comercios reales requiere un emisor licenciado (BIN sponsor).
@@ -232,7 +232,7 @@ r.post('/charges/:code/pay', async (req, res) => {
   await needCard(uid);
   if (STATUS_MSG[chargeStatus(found)]) throw new HttpError(409, STATUS_MSG[chargeStatus(found)]);
   const card = await authorizeCard(uid, req.body.pin);
-  await ensureLiquidity();
+  await ensureFees(uid, { toUser: found.merchant_id }, found.usdt_micro);
   // Todo o nada: el cobro se marca pagado una sola vez y el envío queda encolado
   const opId = await transaction(async () => {
     const now = Date.now();
@@ -255,7 +255,7 @@ r.post('/direct', async (req, res) => {
   if (!to) throw new HttpError(404, 'No existe ninguna cuenta Hashpay con ese email o ID');
   if (to.user_id === uid) throw new HttpError(400, 'No podés pagarte a vos mismo');
   const card = await authorizeCard(uid, req.body.pin);
-  await ensureLiquidity();
+  if (!(await db.prepare('SELECT 1 FROM charges WHERE payer_id = ? AND direct_key = ?').get(uid, key))) await ensureFees(uid, { toUser: to.user_id }, micro);
   const { code, opId } = await transaction(async () => {
     const prev = await db.prepare('SELECT code, merchant_id, usdt_micro FROM charges WHERE payer_id = ? AND direct_key = ?').get(uid, key);
     if (prev) {

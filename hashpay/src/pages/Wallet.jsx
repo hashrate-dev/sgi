@@ -24,6 +24,8 @@ export default function Wallet() {
   const [dest, setDest] = useState(null); // { internal, name, email, self }
   const [last, setLast] = useState(null); // última operación enviada a Nile
   const [assets, assetsError] = useAssets();
+  const [gas, setGas] = useState(null);
+  useEffect(() => { api.get('/wallet/network').then(setGas).catch(() => {}); }, [wallet?.pending]);
   const panel = useRef();
   const openTab = (t) => { setTab(t); panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const onAction = (k) => {
@@ -119,7 +121,7 @@ export default function Wallet() {
               <ClaimButton className="btn-block" busy={busy} onClaim={demoDeposit} />
               <div className="muted" style={{ fontSize: 12, textAlign: 'center' }}>Podés pedir {wallet.limits?.dailyClaim ?? 1000} USDT de prueba una vez cada 24 horas.</div>
               <details className="more"><summary>¿Preferís usar el faucet de Nile?</summary>
-                <div className="muted">Pedí USDT gratis en el <a href={wallet.network.faucet} target="_blank" rel="noreferrer">faucet de Nile ↗</a> y mandalos a esta dirección. Contrato USDT: <AddressLink address={wallet.network.contract}>{shortAddr(wallet.network.contract)} ↗</AddressLink>.</div>
+                <div className="muted">Pedí USDT o TRX gratis en el <a href={wallet.network.faucet} target="_blank" rel="noreferrer">faucet de Nile ↗</a> y mandalos a esta dirección. Contrato USDT: <AddressLink address={wallet.network.contract}>{shortAddr(wallet.network.contract)} ↗</AddressLink>.</div>
               </details>
             </div>
           )}
@@ -172,6 +174,12 @@ export default function Wallet() {
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => unlink(w.id)}>Quitar</button>
               </div>
             ))}
+            {gas && custodial && (
+              <div className="notice" style={{ margin: '12px 0' }}>
+                <b>TRX para comisiones:</b> <span className="num">{gas.wallet?.trx ?? '—'}</span> en tu wallet · <span className="num">{gas.hot?.trx ?? '—'}</span> en la tesorería.
+                {(gas.wallet?.trx ?? 0) < 5 && (gas.hot?.trx ?? 0) < 8 && <> Para enviar necesitás TRX de Nile: pedilos gratis en el <a href={wallet.network.faucet} target="_blank" rel="noreferrer">faucet de Nile ↗</a> con tu dirección.</>}
+              </div>
+            )}
             {wallet?.treasury && (
               <div className="mini-tx">
                 <div className="tx-main" style={{ flex: 1 }}><b>Tesorería de prueba Hashpay</b><span className="muted num">{shortAddr(wallet.treasury)}</span><span><AddressLink address={wallet.treasury}>Ver en Tronscan ↗</AddressLink></span></div>

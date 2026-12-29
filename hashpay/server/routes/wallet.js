@@ -1,10 +1,10 @@
 import { asyncRouter } from '../router.js';
-import { db, transaction, getBalance, addBalance, HttpError } from '../db.js';
+import { db, transaction, getBalance, custodialWallet, addBalance, HttpError } from '../db.js';
 import { requireAuth, userLimit } from '../auth.js';
 import { isAddress } from '../crypto.js';
 import { NETWORK, FEES, LIMITS } from '../config.js';
 import { getPrice } from '../market.js';
-import { HOT_ADDRESS, background, ensureLiquidity, hotWalletStatus, kick, queueOp, syncDeposits, syncOps } from '../chain.js';
+import { HOT_ADDRESS, background, ensureFees, ensureLiquidity, trxOf, hotWalletStatus, kick, queueOp, syncDeposits, syncOps } from '../chain.js';
 
 const r = asyncRouter();
 r.use(requireAuth);
@@ -108,7 +108,7 @@ const publicRecipient = (u) => ({ uid: u.uid, name: u.name.split(' ')[0], email:
 // Envío entre usuarios: transferencia TRC20 en Nile de una wallet a la otra, sin comisión
 async function internalTransfer(fromId, toId, amountMicro, memo = null) {
   if (await getBalance(fromId) < amountMicro) throw new HttpError(400, 'Saldo insuficiente');
-  await ensureLiquidity();
+  await ensureFees(fromId, { toUser: toId }, amountMicro);
   const { id, op } = await transaction(async () => {
     await addBalance(fromId, -amountMicro);
     const op = await queueOp({ fromUser: fromId, toUser: toId, micro: amountMicro });
@@ -175,7 +175,7 @@ r.post('/withdraw', moveLimit, async (req, res) => {
   }
   if (address === NETWORK.contract) throw new HttpError(400, 'No podés retirar al contrato del token');
   if (await getBalance(req.user.id) < amountMicro) throw new HttpError(400, 'Saldo insuficiente');
-  await ensureLiquidity();
+  await ensureFees(req.user.id, { toAddress: address }, amountMicro);
 
   const { id, op } = await transaction(async () => {
     await addBalance(req.user.id, -amountMicro);
@@ -207,8 +207,12 @@ r.post('/deposit-demo', userLimit('deposit', 10), async (req, res) => {
 });
 
 r.get('/network', lookupLimit, async (req, res) => {
-  const hot = await hotWalletStatus().catch(() => ({ address: HOT_ADDRESS, trx: null, usdt: null }));
-  res.json({ network: NETWORK, hot });
+  const mine = (await custodialWallet(req.user.id)).address;
+  const [hot, trx] = await Promise.all([
+    hotWalletStatus().catch(() => ({ address: HOT_ADDRESS, trx: null, usdt: null })),
+    trxOf(mine).catch(() => null),
+  ]);
+  res.json({ network: NETWORK, hot, wallet: { address: mine, trx } });
 });
 
 export default r;

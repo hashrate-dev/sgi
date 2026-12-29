@@ -2,7 +2,7 @@
 // Cada usuario tiene su propia wallet de prueba: todo movimiento de saldo es una transferencia TRC20 real en Nile.
 import { waitUntil } from '@vercel/functions';
 import { NETWORK, NILE_GENESIS, TRONGRID_API_KEY, HOT_WALLET_KEY } from './config.js';
-import { db, transaction, addBalance, claim, release, custodialWallet, HttpError } from './db.js';
+import { db, transaction, addBalance, getBalance, claim, release, custodialWallet, HttpError } from './db.js';
 import { addressOf, decrypt } from './crypto.js';
 
 export const HOT_ADDRESS = addressOf(HOT_WALLET_KEY);
@@ -121,6 +121,27 @@ export async function ensureLiquidity(hotMicro = 0) {
   }
 }
 
+// Antes de aceptar un envío desde la wallet de un usuario: la comisión la paga su propio TRX o, si no alcanza, la tesorería
+export async function ensureFees(fromUser, { toUser = null, toAddress = null }, micro) {
+  if (await getBalance(fromUser) < micro) throw new HttpError(400, 'Saldo insuficiente');
+  const from = (await custodialWallet(fromUser)).address;
+  const to = toUser ? (await custodialWallet(toUser)).address : toAddress;
+  let have, need;
+  try {
+    have = await net.trx(from);
+    need = await net.fee(from, to, micro).catch((e) => { if (have === 0) return 10_000_000; throw e; });
+    if (have >= need) return;
+    const hot = await net.trx(HOT_ADDRESS);
+    if (hot >= need - have + 3_000_000) return;
+  } catch (e) {
+    console.warn('[red]', e?.message || e);
+    throw unavailable('La red de prueba Nile no responde. Probá de nuevo en un momento.');
+  }
+  throw unavailable(`Faltan TRX de Nile para pagar la comisión de red (unos ${Math.ceil(need / 1e6)} TRX). Pedilos gratis en el faucet de Nile para tu dirección ${from}.`);
+}
+
+export const trxOf = async (address) => (await net.trx(address)) / 1e6;
+
 // Encola una transferencia. Llamar dentro de transaction(). fromUser null = hot wallet.
 export async function queueOp({ fromUser = null, toUser = null, toAddress = null, micro, chargeId = null }) {
   const from = fromUser ? (await custodialWallet(fromUser)).address : HOT_ADDRESS;
@@ -161,7 +182,7 @@ async function send(op) {
     if (!op.from_user) return fail(op, 'La tesorería de prueba no tiene TRX para comisiones');
     if (op.gas_at && Date.now() - op.gas_at < 20_000) return;
     const topUp = need - have + 1_000_000;
-    if (await net.trx(HOT_ADDRESS) < topUp + 2_000_000) return fail(op, 'La tesorería de prueba no tiene TRX para comisiones');
+    if (await net.trx(HOT_ADDRESS) < topUp + 2_000_000) return fail(op, 'Faltan TRX de Nile para pagar la comisión de red');
     if (op.attempts >= 30) return fail(op, 'No se pudo enviar a la red de prueba');
     await db.prepare('UPDATE chain_ops SET gas_at = ?, attempts = attempts + 10 WHERE id = ?').run(Date.now(), op.id);
     await net.sendTrx(op.from_address, topUp);

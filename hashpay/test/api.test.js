@@ -183,6 +183,28 @@ test('1000 USDT de prueba una vez cada 24 horas', async () => {
   assert.equal(await balance(d), 2000);
 });
 
+test('el TRX de la propia wallet paga las comisiones', async () => {
+  const e = await register('Eva Prueba', 'eva@example.com');
+  const f = await register('Fede Prueba', 'fede@example.com');
+  const ea = await addr(e);
+  net.external(ea, 100e6);
+  await db.prepare('DELETE FROM locks WHERE key LIKE ?').run('deposits|%');
+  await chain.syncDeposits(e.user.id);
+  net.trxMap.set(chain.HOT_ADDRESS, 0);
+  const none = await e.post('/wallet/send', { to: 'fede@example.com', amount: 1 });
+  assert.equal(none.status, 503);
+  assert.match(none.data.error, /Faltan TRX/);
+  net.trxMap.set(ea, 1000e6);
+  assert.equal((await e.get('/wallet/network')).data.wallet.trx, 1000);
+  assert.equal((await e.post('/wallet/send', { to: 'fede@example.com', amount: 1 })).status, 201);
+  await settle();
+  assert.equal(await balance(f), 1);
+  assert.equal((await e.post('/wallet/withdraw', { address: generateTronWallet().address, amount: 5 })).status, 201);
+  await settle();
+  assert.equal(await balance(e), 94);
+  net.trxMap.set(chain.HOT_ADDRESS, 1e12);
+});
+
 test('límites y origen', async () => {
   const c = client();
   assert.equal((await c.post('/auth/login', { email: 'x@example.com', password: PW }, { origin: 'https://evil.example' })).status, 403);
