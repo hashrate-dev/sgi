@@ -2,6 +2,18 @@
   "installCommand": "cd .. && npm install",
   "buildCommand": "npm run build:vercel",
   "outputDirectory": "dist",
+  "routes": [
+    {
+      "src": "/.*",
+      "has": [{ "type": "host", "value": { "eq": "pay.hashrate.space" } }],
+      "dest": "/hashpay/index.html"
+    },
+    {
+      "src": "/hashpay(/.*)?",
+      "missing": [{ "type": "host", "value": { "eq": "pay.hashrate.space" } }],
+      "dest": "/index.html"
+    }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "/api?path=:path*" },
     { "source": "/((?!api).*)", "destination": "/index.html" }
