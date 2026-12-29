@@ -16,7 +16,7 @@ Es un proyecto independiente dentro de este repositorio. El despliegue de `sgi` 
   - Retiros: de la wallet del usuario a la dirección externa.
   - Depósitos externos: se detectan solos al confirmarse en la red.
 - El saldo se descuenta al iniciar la operación y se acredita cuando la red la confirma. Si falla, se devuelve.
-- La tesorería le manda a cada wallet el TRX necesario para pagar las comisiones de red.
+- Cada wallet paga las comisiones de red con su propio TRX de Nile. Si no le alcanza, la tesorería le manda lo que falta.
 
 ### Fondos de prueba
 
