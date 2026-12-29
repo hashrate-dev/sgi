@@ -10,6 +10,7 @@ import Icon from '../components/icons.jsx';
 import { Modes, Amount, Concept, Recipient, recentPeople } from '../components/MoneyForm.jsx';
 import PinPad from '../components/PinPad.jsx';
 import VirtualCard from '../components/VirtualCard.jsx';
+import { ChainStatus, MiniChain } from '../components/Explorer.jsx';
 
 const CH_STATUS = { open: ['pending', 'Esperando pago'], paid: ['ok', 'Pagado'], cancelled: ['fail', 'Cancelado'], expired: ['fail', 'Vencido'] };
 const IS_LOCAL = ['localhost', '127.0.0.1'].includes(window.location.hostname);
@@ -310,6 +311,7 @@ function Checkout({ code, direct, card, onCard, onPaid, onClose }) {
         <div className="kv"><span>Código</span><span className="num">{showCode(ch.code)}</span></div>
         <div className="kv"><span>Fecha</span><span>{fmtDate(ch.paidAt)}</span></div>
       </div>
+      <ChainStatus code={ch.code} status={ch.chainStatus} txHash={ch.txHash} />
       <button className="btn btn-primary btn-block" style={{ marginTop: 16 }} onClick={onClose}>Listo</button>
       <button className="btn btn-ghost btn-block" style={{ marginTop: 8 }} onClick={() => go('history')}>Ver historial</button>
     </Modal>
@@ -482,6 +484,7 @@ function ChargeQr({ charge, onChange, onClose }) {
             <h2 style={{ margin: '20px 0 4px' }}>¡Cobrado!</h2>
             <div className="num green" style={{ fontSize: 30, fontWeight: 800 }}>+{fmtUsdt(charge.amount)} USDT</div>
             {charge.payer && <div className="muted">De {charge.payer.name} · ID {charge.payer.uid}</div>}
+            <ChainStatus code={charge.code} status={charge.chainStatus} txHash={charge.txHash} />
           </>
         ) : charge.status === 'open' ? (
           <>
@@ -529,7 +532,10 @@ export default function Pay() {
   const load = useCallback(() => api.get('/pay').then(setData).catch(() => {}), []);
   useEffect(() => { load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load, online]);
   useEffect(() => {
-    api.get('/transactions?limit=200').then((d) => setTxs(d.transactions.filter((t) => t.counterparty))).catch(() => {});
+    const loadTxs = () => api.get('/transactions?limit=200').then((d) => setTxs(d.transactions.filter((t) => t.counterparty))).catch(() => {});
+    loadTxs();
+    const t = setInterval(loadTxs, 6000);
+    return () => clearInterval(t);
   }, [wallet?.balanceUsdt, online]);
   // Personas con las que ya operaste, de la más reciente a la más vieja
   const people = useMemo(() => recentPeople(txs), [txs]);
@@ -619,7 +625,7 @@ export default function Pay() {
               return (
                 <div key={t.id} className="mini-tx">
                   <span className={'tx-ic ' + (inb ? 'in' : 'out')}>{inb ? '↙' : '↗'}</span>
-                  <div className="tx-main" style={{ flex: 1 }}><b>{inb ? 'Cobro a' : 'Pago a'} {t.counterparty.name}</b><span className="muted">{t.memo ? t.memo + ' · ' : ''}{fmtDate(t.createdAt)}</span></div>
+                  <div className="tx-main" style={{ flex: 1 }}><b>{inb ? 'Cobro a' : 'Pago a'} {t.counterparty.name}</b><span className="muted">{t.memo ? t.memo + ' · ' : ''}{fmtDate(t.createdAt)}</span><MiniChain t={t} /></div>
                   <div style={{ textAlign: 'right' }}>
                     <b className={'num ' + (inb ? 'green' : '')}>{inb ? '+' : '-'}{fmtUsdt(t.usdt)}</b>
                     {!inb && <div><button className="link-btn" style={{ fontSize: 12 }} aria-label={`Repetir el pago a ${t.counterparty.name}`} onClick={() => repeat(t)}>Repetir</button></div>}

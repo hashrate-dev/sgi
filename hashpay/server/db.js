@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { DATA_DIR, DB_URL, DB_TOKEN } from './config.js';
+import { generateTronWallet, encrypt } from './crypto.js';
 
 // Base SQLite: en internet vive en Turso (libSQL por HTTP); en local es el archivo data/app.db.
 const LOCAL = !DB_URL;
@@ -43,6 +44,7 @@ CREATE TABLE IF NOT EXISTS wallets (
   type TEXT NOT NULL CHECK (type IN ('custodial','external')),
   label TEXT,
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
+  enc_private_key TEXT,
   UNIQUE (user_id, address)
 );
 
@@ -80,7 +82,8 @@ CREATE TABLE IF NOT EXISTS transactions (
   note TEXT,
   broadcast_at TEXT,
   memo TEXT,
-  counterparty_id INTEGER
+  counterparty_id INTEGER,
+  op_id INTEGER
 );
 CREATE INDEX IF NOT EXISTS idx_tx_user ON transactions(user_id, id DESC);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_deposit_hash ON transactions(tx_hash) WHERE type = 'deposit' AND tx_hash IS NOT NULL;
@@ -116,6 +119,28 @@ CREATE TABLE IF NOT EXISTS charges (
 );
 CREATE INDEX IF NOT EXISTS idx_charges_merchant ON charges(merchant_id, id DESC);
 
+-- Movimientos en la red de prueba Nile. from_user NULL = hot wallet.
+CREATE TABLE IF NOT EXISTS chain_ops (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  from_user INTEGER,
+  from_address TEXT NOT NULL,
+  to_address TEXT NOT NULL,
+  usdt_micro INTEGER NOT NULL,
+  credit_user INTEGER,
+  charge_id INTEGER,
+  status TEXT NOT NULL DEFAULT 'queued',
+  tx_hash TEXT,
+  signed_tx TEXT,
+  expires_at INTEGER,
+  gas_at INTEGER,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  note TEXT,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ops_status ON chain_ops(status, id);
+CREATE INDEX IF NOT EXISTS idx_ops_charge ON chain_ops(charge_id);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_hash ON chain_ops(tx_hash) WHERE tx_hash IS NOT NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_uid ON users(uid);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_charges_direct ON charges(payer_id, direct_key) WHERE direct_key IS NOT NULL;
 -- Intentos recientes (login, altas, contraseñas): compartidos entre todas las instancias
@@ -127,12 +152,37 @@ CREATE TABLE IF NOT EXISTS locks (key TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS taps (token TEXT PRIMARY KEY, user_id INTEGER NOT NULL, expires_at INTEGER NOT NULL, charge TEXT);
 `;
 // Cambiar al modificar SCHEMA: evita revisar todas las tablas en cada arranque
-const VERSION = 'schema-demo-1';
+const VERSION = 'schema-nile-1';
+async function addColumn(table, col, type) {
+  const cols = (await client.execute(`PRAGMA table_info(${table})`)).rows;
+  if (cols.some((c) => c.name === col)) return;
+  await client.execute(`ALTER TABLE ${table} ADD COLUMN ${col} ${type}`).catch((e) => { if (!/duplicate column/i.test(e.message)) throw e; });
+}
 async function init() {
   const has = await client.execute("SELECT 1 FROM sqlite_master WHERE name = 'locks'");
   if (has.rows.length && (await client.execute({ sql: 'SELECT 1 FROM locks WHERE key = ?', args: [VERSION] })).rows.length) return;
   await client.executeMultiple(SCHEMA);
-  await client.execute({ sql: 'INSERT OR IGNORE INTO locks (key, at) VALUES (?, ?)', args: [VERSION, Date.now()] });
+  await addColumn('wallets', 'enc_private_key', 'TEXT');
+  await addColumn('transactions', 'op_id', 'INTEGER');
+  await client.execute('CREATE INDEX IF NOT EXISTS idx_tx_op ON transactions(op_id)');
+  const tx = await client.transaction('write');
+  try {
+    const mark = await tx.execute({ sql: 'INSERT OR IGNORE INTO locks (key, at) VALUES (?, ?)', args: [VERSION, Date.now()] });
+    const old = mark.rowsAffected ? (await tx.execute("SELECT id FROM wallets WHERE type = 'custodial' AND enc_private_key IS NULL")).rows : [];
+    if (old.length) {
+      // Las cuentas de la versión simulada pasan a Nile con una wallet real de prueba y saldo en cero
+      for (const w of old) {
+        const k = generateTronWallet();
+        await tx.execute({ sql: 'UPDATE wallets SET address = ?, enc_private_key = ? WHERE id = ?', args: [k.address, encrypt(k.privateKeyHex), w.id] });
+      }
+      await tx.execute('UPDATE balances SET usdt_micro = 0');
+      await tx.execute('DELETE FROM transactions');
+      await tx.execute('DELETE FROM charges');
+      await tx.execute('DELETE FROM taps');
+      await tx.execute('UPDATE users SET notified_tx_id = 0');
+    }
+    await tx.commit();
+  } catch (e) { await tx.rollback().catch(() => {}); throw e; } finally { tx.close(); }
 }
 let initP;
 const ready = () => (initP ??= init().catch((e) => { initP = null; throw e; }));
@@ -215,6 +265,18 @@ export async function hit(key, max, windowMs) {
   return r.changes === 1;
 }
 export const clearHits = (key) => db.prepare('DELETE FROM hits WHERE key = ?').run(key);
+
+// Reserva una tarea por un rato: evita que dos instancias hagan lo mismo a la vez
+export async function claim(key, ttlMs) {
+  const now = Date.now();
+  const r = await db.prepare('INSERT INTO locks (key, at) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET at = excluded.at WHERE locks.at < ?')
+    .run(key, now, now - ttlMs);
+  return r.changes === 1;
+}
+export const release = (key) => db.prepare('DELETE FROM locks WHERE key = ?').run(key);
+
+export const custodialWallet = (userId) =>
+  db.prepare("SELECT address, enc_private_key FROM wallets WHERE user_id = ? AND type = 'custodial'").get(userId);
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }

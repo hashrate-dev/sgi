@@ -7,6 +7,7 @@ import { encrypt, decrypt } from '../crypto.js';
 import { WALLET_ENC_KEY } from '../config.js';
 import { verifyPassword } from './cards.js';
 import { findRecipient } from './wallet.js';
+import { background, ensureLiquidity, kick, queueOp, syncOps } from '../chain.js';
 
 // Tarjeta de débito virtual Hashpay (SIMULADA): paga con el saldo USDT y solo funciona entre cuentas Hashpay.
 // Una tarjeta aceptada en comercios reales requiere un emisor licenciado (BIN sponsor).
@@ -58,7 +59,7 @@ const needCard = async (userId) => {
 };
 const spent24h = async (userId) =>
   (await db.prepare(
-    "SELECT COALESCE(SUM(usdt_micro), 0) AS m FROM transactions WHERE user_id = ? AND type = 'withdraw' AND network = 'CARD' AND created_at >= datetime('now', '-1 day')"
+    "SELECT COALESCE(SUM(usdt_micro), 0) AS m FROM transactions WHERE user_id = ? AND type = 'withdraw' AND network = 'CARD' AND status != 'failed' AND created_at >= datetime('now', '-1 day')"
   ).get(userId)).m;
 
 async function cardJson(userId) {
@@ -71,7 +72,7 @@ async function cardJson(userId) {
 }
 
 const chargeStatus = (c) => (c.status === 'open' && c.expires_at < Date.now() ? 'expired' : c.status);
-const CHARGE_SQL = `SELECT ch.*, m.name AS m_name, m.uid AS m_uid, p.name AS p_name, p.uid AS p_uid
+const CHARGE_SQL = `SELECT ch.*, (SELECT tx_hash FROM chain_ops o WHERE o.charge_id = ch.id) AS tx_hash, (SELECT status FROM chain_ops o WHERE o.charge_id = ch.id) AS op_status, m.name AS m_name, m.uid AS m_uid, p.name AS p_name, p.uid AS p_uid
   FROM charges ch JOIN users m ON m.id = ch.merchant_id LEFT JOIN users p ON p.id = ch.payer_id`;
 function chargeJson(c, userId) {
   const mine = c.merchant_id === userId;
@@ -80,6 +81,7 @@ function chargeJson(c, userId) {
     merchant: { name: c.m_name.split(' ')[0], uid: c.m_uid },
     payer: c.payer_id && (mine || c.payer_id === userId) ? { name: c.p_name.split(' ')[0], uid: c.p_uid } : null,
     createdAt: c.created_at, expiresAt: c.expires_at, paidAt: c.paid_at,
+    txHash: c.tx_hash || null, chainStatus: c.op_status === 'queued' ? 'pending' : c.op_status || null,
   };
 }
 async function findCharge(raw) {
@@ -173,7 +175,11 @@ r.post('/charges', async (req, res) => {
   res.status(201).json({ charge: chargeJson(await findCharge(code), req.user.id) });
 });
 
-r.get('/charges/:code', async (req, res) => res.json({ charge: chargeJson(await findCharge(req.params.code), req.user.id) }));
+r.get('/charges/:code', async (req, res) => {
+  const c = await findCharge(req.params.code);
+  if (c.op_status === 'queued' || c.op_status === 'broadcast') background(syncOps());
+  res.json({ charge: chargeJson(c, req.user.id) });
+});
 
 r.post('/charges/:code/cancel', async (req, res) => {
   const c = await findCharge(req.params.code);
@@ -202,18 +208,19 @@ async function authorizeCard(uid, pin) {
 }
 
 // Límites + movimiento de saldos + historial. Llamar siempre dentro de transaction().
-async function settle(card, toId, m, concept) {
+async function settle(card, toId, m, concept, chargeId) {
   const uid = card.user_id;
   if (m > card.limit_tx_micro) throw new HttpError(400, `Supera tu límite por pago (${card.limit_tx_micro / 1e6} USDT)`);
   if (await spent24h(uid) + m > card.limit_day_micro) throw new HttpError(400, `Supera tu límite diario (${card.limit_day_micro / 1e6} USDT)`);
   await addBalance(uid, -m);
-  await addBalance(toId, m);
+  const op = await queueOp({ fromUser: uid, toUser: toId, micro: m, chargeId });
   const ins = db.prepare(
-    `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, counterparty_id, memo, card_last4)
-     VALUES (?, ?, 'completed', ?, 0, 'CARD', ?, ?, ?)`
+    `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, counterparty_id, memo, card_last4, op_id)
+     VALUES (?, ?, 'pending', ?, 0, 'CARD', ?, ?, ?, ?, ?)`
   );
-  await ins.run(toId, 'deposit', m, uid, concept, null);
-  await ins.run(uid, 'withdraw', m, toId, concept, card.last4);
+  await ins.run(toId, 'deposit', m, op.from, uid, concept, null, op.id);
+  await ins.run(uid, 'withdraw', m, op.to, toId, concept, card.last4, op.id);
+  return op.id;
 }
 
 const paidJson = async (code, uid) => ({ charge: chargeJson(await findCharge(code), uid), card: await cardJson(uid), balanceUsdt: await getBalance(uid) / 1e6 });
@@ -225,13 +232,15 @@ r.post('/charges/:code/pay', async (req, res) => {
   await needCard(uid);
   if (STATUS_MSG[chargeStatus(found)]) throw new HttpError(409, STATUS_MSG[chargeStatus(found)]);
   const card = await authorizeCard(uid, req.body.pin);
-  // Todo o nada: el cobro se marca pagado una sola vez y los dos saldos cambian juntos
-  await transaction(async () => {
+  await ensureLiquidity();
+  // Todo o nada: el cobro se marca pagado una sola vez y el envío queda encolado
+  const opId = await transaction(async () => {
     const now = Date.now();
     const upd = await db.prepare("UPDATE charges SET status = 'paid', payer_id = ?, paid_at = ? WHERE id = ? AND status = 'open' AND expires_at > ?").run(uid, now, found.id, now);
     if (upd.changes !== 1) throw new HttpError(409, 'Este cobro ya no está disponible');
-    await settle(card, found.merchant_id, found.usdt_micro, found.concept);
+    return settle(card, found.merchant_id, found.usdt_micro, found.concept, found.id);
   });
+  await kick(opId);
   res.status(201).json(await paidJson(found.code, uid));
 });
 
@@ -246,18 +255,19 @@ r.post('/direct', async (req, res) => {
   if (!to) throw new HttpError(404, 'No existe ninguna cuenta Hashpay con ese email o ID');
   if (to.user_id === uid) throw new HttpError(400, 'No podés pagarte a vos mismo');
   const card = await authorizeCard(uid, req.body.pin);
-  const code = await transaction(async () => {
+  await ensureLiquidity();
+  const { code, opId } = await transaction(async () => {
     const prev = await db.prepare('SELECT code, merchant_id, usdt_micro FROM charges WHERE payer_id = ? AND direct_key = ?').get(uid, key);
     if (prev) {
       if (prev.merchant_id !== to.user_id || prev.usdt_micro !== micro) throw new HttpError(409, 'Ese pago ya se hizo con otros datos');
-      return prev.code;
+      return { code: prev.code };
     }
     const now = Date.now(), c = newCode();
-    await db.prepare("INSERT INTO charges (code, merchant_id, usdt_micro, concept, status, payer_id, created_at, expires_at, paid_at, direct_key) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?)")
+    const { lastInsertRowid: chargeId } = await db.prepare("INSERT INTO charges (code, merchant_id, usdt_micro, concept, status, payer_id, created_at, expires_at, paid_at, direct_key) VALUES (?, ?, ?, ?, 'paid', ?, ?, ?, ?, ?)")
       .run(c, to.user_id, micro, concept, uid, now, now, now, key);
-    await settle(card, to.user_id, micro, concept);
-    return c;
+    return { code: c, opId: await settle(card, to.user_id, micro, concept, chargeId) };
   });
+  if (opId) await kick(opId);
   res.status(201).json(await paidJson(code, uid));
 });
 

@@ -741,3 +741,12 @@ button.swap-arrow { padding: 0; }
 .hero-v2 .wallet-actions .demo-btn { flex: 0 0 100%; }
 @media (min-width: 901px) { .hero-v2 .action-btn { min-width: 84px; } }
 .more summary { min-height: 36px; padding: 9px 0; }
+
+/* Enlaces al explorador de TRON Nile */
+.explorer-link { white-space: nowrap; font-size: inherit; }
+.explorer-link:hover, .demo-banner a:hover { text-decoration: underline; }
+.demo-banner a { font-weight: 700; }
+.mini-chain { display: flex; align-items: center; gap: 8px; }
+.tx-main .mini-chain .badge { font-size: 11px; padding: 1px 6px; }
+.chain-status { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; text-align: left; font-size: 13px; }
+div.tx-row { cursor: pointer; }

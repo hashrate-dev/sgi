@@ -1,12 +1,35 @@
 import crypto from 'node:crypto';
+import { secp256k1 } from '@noble/curves/secp256k1';
+import { keccak_256 } from '@noble/hashes/sha3';
+import { sha256 } from '@noble/hashes/sha256';
+import { createBase58check } from '@scure/base';
 import { WALLET_ENC_KEY } from './config.js';
 
-const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const b58check = createBase58check(sha256);
 
-// Dirección de mentira: cualquier billetera real la rechaza, así nadie puede mandarle fondos
-export const fakeAddress = () => 'TDEMo' + Array.from({ length: 29 }, () => B58[crypto.randomInt(B58.length)]).join('');
+export function addressOf(privateKeyHex) {
+  const pub = secp256k1.getPublicKey(privateKeyHex, false).slice(1);
+  const addr = new Uint8Array(21);
+  addr[0] = 0x41;
+  addr.set(keccak_256(pub).slice(-20), 1);
+  return b58check.encode(addr);
+}
 
-export const isAddress = (address) => typeof address === 'string' && /^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address);
+// Genera una wallet TRON (llave secp256k1 -> dirección base58 "T...")
+export function generateTronWallet() {
+  const privateKeyHex = Buffer.from(secp256k1.utils.randomPrivateKey()).toString('hex');
+  return { address: addressOf(privateKeyHex), privateKeyHex };
+}
+
+export function isAddress(address) {
+  if (typeof address !== 'string' || !/^T[1-9A-HJ-NP-Za-km-z]{33}$/.test(address)) return false;
+  try {
+    const b = b58check.decode(address);
+    return b.length === 21 && b[0] === 0x41;
+  } catch {
+    return false;
+  }
+}
 
 export function encrypt(plain) {
   const iv = crypto.randomBytes(12);

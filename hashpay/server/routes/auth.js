@@ -2,7 +2,7 @@ import { asyncRouter } from '../router.js';
 import { hashSecret, verifySecret, dummyHash } from '../password.js';
 import { db, transaction, HttpError, newUid } from '../db.js';
 import { setSession, clearSession, requireAuth, loginLimiter, registerLimiter } from '../auth.js';
-import { fakeAddress } from '../crypto.js';
+import { generateTronWallet, encrypt } from '../crypto.js';
 
 const r = asyncRouter();
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -20,7 +20,7 @@ r.post('/register', registerLimiter, async (req, res) => {
     throw new HttpError(409, 'Ya existe una cuenta con ese email');
 
   const hash = await hashSecret(password);
-  const address = fakeAddress();
+  const wallet = generateTronWallet();
   const uid = await newUid();
   const user = await transaction(async () => {
     const { lastInsertRowid: id } = await db
@@ -28,8 +28,8 @@ r.post('/register', registerLimiter, async (req, res) => {
       .run(email, name, hash, uid);
     await db.prepare('INSERT INTO balances (user_id) VALUES (?)').run(id);
     await db.prepare(
-      "INSERT INTO wallets (user_id, address, type, label) VALUES (?, ?, 'custodial', 'Wallet Hashpay')"
-    ).run(id, address);
+      "INSERT INTO wallets (user_id, address, type, label, enc_private_key) VALUES (?, ?, 'custodial', 'Wallet Hashpay', ?)"
+    ).run(id, wallet.address, encrypt(wallet.privateKeyHex));
     return await db.prepare('SELECT id, uid, email, name, created_at FROM users WHERE id = ?').get(id);
   }).catch((e) => {
     if (/UNIQUE.*users\.email/.test(e.message)) throw new HttpError(409, 'Ya existe una cuenta con ese email');

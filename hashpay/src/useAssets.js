@@ -14,6 +14,6 @@ export function useAssets() {
       .catch(() => { if (!stop) { setError(true); t = setTimeout(load, 5000); } });
     load();
     return () => { stop = true; clearTimeout(t); };
-  }, [wallet?.balanceUsdt, online]);
+  }, [wallet?.balanceUsdt, wallet?.pending, online]);
   return [assets, error];
 }

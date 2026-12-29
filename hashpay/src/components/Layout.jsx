@@ -75,9 +75,8 @@ export default function Layout({ route, children }) {
     <>
       {outdated && <button className="update-bar" onClick={() => window.location.reload()}>Hay una versión nueva de Hashpay. Tocá para actualizar</button>}
       {!online && <div className="offline" role="alert">Sin conexión con el servidor. Reintentando…</div>}
-      {wallet?.network.notice && <div className="demo-banner">{wallet.network.notice}</div>}
       {wallet?.network?.testnet && (
-        <div className="demo-banner">RED DE PRUEBA · {wallet.network.name} · USDT de prueba sin valor real · Pagos con tarjeta simulados</div>
+        <div className="demo-banner">RED DE PRUEBA · {wallet.network.name} · USDT de prueba sin valor real · Pagos con tarjeta simulados · <a href={wallet.network.explorerAddress + wallet.wallets[0]?.address} target="_blank" rel="noreferrer">Mi wallet en Tronscan ↗</a></div>
       )}
       <header className="header">
         <a href="#/dashboard" aria-label="Inicio"><Logo /></a>

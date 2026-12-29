@@ -7,6 +7,7 @@ import { WalletHero, AssetsCard } from '../components/WalletOverview.jsx';
 import { query } from '../query.js';
 import { fmtUsdt, shortAddr } from '../format.js';
 import { Modal } from '../components/ui.jsx';
+import { AddressLink, ChainStatus } from '../components/Explorer.jsx';
 import { Modes, Amount, percents } from '../components/MoneyForm.jsx';
 
 const TRON_RE = /^T[1-9A-HJ-NP-Za-km-z]{33}$/;
@@ -21,6 +22,7 @@ export default function Wallet() {
   const [adding, setAdding] = useState(false); // formulario para vincular una wallet
   const [busy, setBusy] = useState(false);
   const [dest, setDest] = useState(null); // { internal, name, email, self }
+  const [last, setLast] = useState(null); // última operación enviada a Nile
   const [assets, assetsError] = useAssets();
   const panel = useRef();
   const openTab = (t) => { setTab(t); panel.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
@@ -38,7 +40,7 @@ export default function Wallet() {
   const externals = wallet?.wallets.filter((w) => w.type === 'external') ?? [];
   const bal = wallet?.balanceUsdt ?? 0;
   const internal = dest?.internal && !dest.self;
-  const fee = internal ? 0 : wallet?.fees?.withdrawUsdt ?? 1;
+  const fee = internal ? 0 : wallet?.fees?.withdrawUsdt ?? 0;
 
   useEffect(() => {
     if (custodial) QRCode.toDataURL(custodial.address, { margin: 0, width: 320 }).then(setQr);
@@ -53,16 +55,16 @@ export default function Wallet() {
   };
 
   const demoDeposit = () => run(async () => {
-    await api.post('/wallet/deposit-demo', { amount: 100 });
+    const r = await api.post('/wallet/deposit-demo', { amount: 100 });
+    setLast({ ...r, title: 'Depósito de prueba: 100 USDT' });
     await refreshWallet();
-    notify('Depósito de prueba: +100 USDT');
   });
 
   const withdraw = () => run(async () => {
-    await api.post('/wallet/withdraw', wd);
+    const r = await api.post('/wallet/withdraw', wd);
+    setLast({ ...r, title: `${internal ? `Envío a ${dest.name}` : 'Retiro'}: ${fmtUsdt(Number(wd.amount))} USDT` });
     setConfirmWd(false); setWd({ address: '', amount: '' });
     await refreshWallet();
-    notify(internal ? `Enviado a ${dest.name}: transferencia interna completada` : 'Retiro simulado en proceso');
   });
 
   const linkWallet = (address, label) => run(async () => {
@@ -88,7 +90,7 @@ export default function Wallet() {
   const amt = Number(wd.amount) || 0;
   const wdError = wd.address && !TRON_RE.test(wd.address) ? 'Dirección TRC20 inválida'
     : dest?.self ? 'Esa es tu propia dirección de depósito'
-    : amt + fee > bal && amt > 0 ? 'Saldo insuficiente (incluye comisión de red)' : '';
+    : amt + fee > bal && amt > 0 ? 'Saldo insuficiente' : '';
 
   const ready = TRON_RE.test(wd.address) && amt > 0 && !wdError && !busy;
   const min = wallet?.limits?.minWithdraw ?? 5;
@@ -97,6 +99,8 @@ export default function Wallet() {
       <div className="page-title">Billetera</div>
       <WalletHero assets={assets} demo={wallet?.demo} busy={busy} onDemo={demoDeposit} onAction={onAction} actions={['send', 'pay', 'buy', 'sell']} />
 
+      {last && <div className="card" style={{ marginTop: 16 }}><div className="row between"><b>{last.title}</b><button className="link-btn" onClick={() => setLast(null)}>Ocultar</button></div><ChainStatus key={last.id} id={last.id} status={last.status} txHash={last.txHash} /></div>}
+
       <div className="duo" style={{ marginTop: 16, scrollMarginTop: 90 }} ref={panel}>
         <div className="card pay-main">
           <Modes value={tab} onChange={setTab} items={[['deposit', 'inbox', 'Depositar'], ['withdraw', 'outbox', 'Retirar']]} />
@@ -104,12 +108,18 @@ export default function Wallet() {
             <div className="pay-form">
               <div className="dep-qr">
                 {qr && <img className="qr" src={qr} alt="QR de tu dirección de depósito" />}
-                <div className="muted" style={{ fontSize: 13 }}>Tu dirección de demo · TRC20 simulada</div>
+                <div className="muted" style={{ fontSize: 13 }}>Tu dirección de depósito · TRON Nile (TRC20)</div>
                 <div className="addr">{custodial.address}</div>
               </div>
               <button className="btn btn-primary btn-block pay-cta" onClick={() => copy(custodial.address)}>Copiar dirección</button>
-              <div className="notice">Esta dirección es <b>simulada</b> y solo sirve dentro de Hashpay. No le envíes fondos reales.</div>
-              <button className="btn btn-ghost btn-block" disabled={busy} onClick={demoDeposit}>+ Depósito de prueba (100 USDT)</button>
+              <div className="notice">Mandá solo <b>USDT de prueba por TRON Nile (TRC20)</b>. No envíes fondos reales.</div>
+              <div className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
+                Se acredita solo en ~1 minuto ({wallet.network.confirmations} confirmaciones) · <AddressLink address={custodial.address}>Ver en Tronscan ↗</AddressLink>
+              </div>
+              <button className="btn btn-ghost btn-block" disabled={busy} onClick={demoDeposit}>{busy ? 'Enviando a Nile…' : '+ Pedir 100 USDT de prueba'}</button>
+              <details className="more"><summary>¿Preferís usar el faucet de Nile?</summary>
+                <div className="muted">Pedí USDT gratis en el <a href={wallet.network.faucet} target="_blank" rel="noreferrer">faucet de Nile ↗</a> y mandalos a esta dirección. Contrato USDT: <AddressLink address={wallet.network.contract}>{shortAddr(wallet.network.contract)} ↗</AddressLink>.</div>
+              </details>
             </div>
           )}
 
@@ -128,11 +138,11 @@ export default function Wallet() {
               <label className="field"><span>¿A qué dirección TRC20?</span>
                 <input className="input" autoCapitalize="none" autoCorrect="off" autoComplete="off" spellCheck={false} placeholder="Empieza con T…" value={wd.address} onChange={(e) => setWd({ ...wd, address: e.target.value.trim() })} />
               </label>
-              {internal && <div className="notice ok">✓ Es una cuenta Hashpay: <b>{dest.name}</b> ({dest.email}). Llega al instante y sin comisión.</div>}
+              {internal && <div className="notice ok">✓ Es una cuenta Hashpay: <b>{dest.name}</b> ({dest.email}). Se envía por Nile sin comisión.</div>}
               <Amount label="¿Cuánto?" value={wd.amount} onChange={(amount) => setWd((p) => ({ ...p, amount }))} quick={percents(Math.max(0, bal - fee))} foot={`Mínimo ${min} USDT · Tenés ${fmtUsdt(bal)}`} />
               {amt > 0 && (
                 <div className="send-summary" style={{ margin: 0 }}>
-                  <div className="kv"><span>Comisión {internal ? '' : 'de red'}</span><span className={internal ? 'green' : 'num'}>{internal ? 'Gratis' : `${fee} USDT`}</span></div>
+                  <div className="kv"><span>Comisión</span><span className="green">Gratis</span></div>
                   <div className="kv total"><span>Se descuenta de tu saldo</span><b className="num">{fmtUsdt(amt + fee)} USDT</b></div>
                 </div>
               )}
@@ -151,16 +161,22 @@ export default function Wallet() {
             <div className="row between"><h3 style={{ margin: 0 }}>Mis wallets</h3><button className="link-btn" onClick={() => setAdding(!adding)} aria-expanded={adding}>{adding ? 'Cancelar' : '+ Vincular'}</button></div>
             {custodial && (
               <div className="mini-tx">
-                <div className="tx-main" style={{ flex: 1 }}><b>{custodial.label}</b><span className="muted num">{shortAddr(custodial.address)}</span></div>
+                <div className="tx-main" style={{ flex: 1 }}><b>{custodial.label}</b><span className="muted num">{shortAddr(custodial.address)}</span><span><AddressLink address={custodial.address}>Ver en Tronscan ↗</AddressLink></span></div>
                 <button className="btn btn-ghost btn-sm" onClick={() => copy(custodial.address)}>Copiar</button>
               </div>
             )}
             {externals.map((w) => (
               <div key={w.id} className="mini-tx">
-                <div className="tx-main" style={{ flex: 1 }}><b>{w.label}</b><span className="muted num">Externa · {shortAddr(w.address)}</span></div>
+                <div className="tx-main" style={{ flex: 1 }}><b>{w.label}</b><span className="muted num">Externa · {shortAddr(w.address)}</span><span><AddressLink address={w.address}>Ver en Tronscan ↗</AddressLink></span></div>
                 <button className="btn btn-ghost btn-sm" disabled={busy} onClick={() => unlink(w.id)}>Quitar</button>
               </div>
             ))}
+            {wallet?.treasury && (
+              <div className="mini-tx">
+                <div className="tx-main" style={{ flex: 1 }}><b>Tesorería de prueba Hashpay</b><span className="muted num">{shortAddr(wallet.treasury)}</span><span><AddressLink address={wallet.treasury}>Ver en Tronscan ↗</AddressLink></span></div>
+                <button className="btn btn-ghost btn-sm" onClick={() => copy(wallet.treasury)}>Copiar</button>
+              </div>
+            )}
             {adding && (
               <form className="stack" style={{ marginTop: 12 }} onSubmit={(e) => { e.preventDefault(); linkWallet(link.address, link.label || 'Mi wallet'); }}>
                 <button type="button" className="btn btn-block" onClick={connectTronLink}>Conectar TronLink</button>
@@ -177,11 +193,12 @@ export default function Wallet() {
       {confirmWd && (
         <Modal onClose={() => !busy && setConfirmWd(false)}>
           <h2 style={{ marginTop: 0 }}>{internal ? 'Confirmar envío' : 'Confirmar retiro'}</h2>
-          <div className="kv"><span>{internal ? 'Tipo' : 'Red'}</span><span>{internal ? `Interna a ${dest.name}` : 'TRON (TRC20)'}</span></div>
+          {internal && <div className="kv"><span>Destinatario</span><span>{dest.name}</span></div>}
+          <div className="kv"><span>Red</span><span>TRON Nile (TRC20)</span></div>
           <div className="kv"><span>Dirección</span><span className="num">{shortAddr(wd.address)}</span></div>
           <div className="kv"><span>Monto</span><b className="num">{fmtUsdt(amt)} USDT</b></div>
-          <div className="kv"><span>Comisión</span><span className="num">{internal ? 'Gratis' : `${fee} USDT`}</span></div>
-          <div className="notice" style={{ margin: '12px 0' }}>{internal ? 'Las transferencias internas se acreditan al instante y no se pueden revertir.' : 'Es un retiro simulado: no se mueve dinero real.'}</div>
+          <div className="kv"><span>Comisión</span><span className="green">Gratis</span></div>
+          <div className="notice" style={{ margin: '12px 0' }}>Sale por la red de prueba TRON Nile y no se puede revertir. No se mueve dinero real.</div>
           <div className="row">
             <button className="btn btn-ghost" style={{ flex: 1 }} disabled={busy} onClick={() => setConfirmWd(false)}>Cancelar</button>
             <button className="btn btn-primary" style={{ flex: 1 }} disabled={busy} onClick={withdraw}>{busy ? 'Enviando…' : 'Confirmar'}</button>

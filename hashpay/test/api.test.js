@@ -4,9 +4,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
+process.env.NODE_ENV = 'test';
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'hashpay-test-'));
 const { default: app } = await import('../server/app.js');
 const { db } = await import('../server/db.js');
+const chain = await import('../server/chain.js');
+const { isAddress, generateTronWallet } = await import('../server/crypto.js');
+const { fakeChain } = await import('./fake-chain.js');
+const net = fakeChain(chain.HOT_ADDRESS);
+chain.useChain(net);
+
+// Procesa la cola hasta que no quede nada pendiente
+async function settle() {
+  for (let i = 0; i < 40; i++) {
+    await chain.syncOps();
+    if (!(await db.prepare("SELECT 1 FROM chain_ops WHERE status IN ('queued','broadcast')").get())) return;
+    await new Promise((r) => setTimeout(r, 5));
+  }
+  throw new Error('La cola no se vació');
+}
+const addr = async (c) => (await c.get('/wallet')).data.wallets[0].address;
 
 let server, base;
 before(() => new Promise((r) => { server = app.listen(0, '127.0.0.1', () => { base = `http://127.0.0.1:${server.address().port}/api`; r(); }); }));
@@ -46,13 +63,21 @@ test('cuentas, sesiones y transferencias', async () => {
 
   const w = (await ana.get('/wallet')).data;
   assert.equal(w.demo, true);
-  assert.match(w.wallets[0].address, /^TDEMo/);
+  assert.equal(w.network.key, 'nile');
+  assert.ok(isAddress(w.wallets[0].address));
+  assert.equal(w.wallets[0].enc_private_key, undefined);
 
-  assert.equal((await ana.post('/wallet/deposit-demo', { amount: 100 })).status, 201);
+  const dep = await ana.post('/wallet/deposit-demo', { amount: 100 });
+  assert.equal(dep.status, 201);
+  assert.match(dep.data.txHash, /^[0-9a-f]{64}$/);
+  await settle();
+  assert.equal(await balance(ana), 100);
+  assert.equal((await ana.get('/notifications')).data.notifications.length, 0);
   assert.equal((await ana.get('/wallet/recipient?q=' + beto.user.uid)).data.name, 'Beto');
   assert.equal((await ana.get('/wallet/recipient?q=' + encodeURIComponent(' BETO@example.com '))).data.uid, beto.user.uid);
   assert.equal((await ana.post('/wallet/send', { to: String(beto.user.uid), amount: 30 })).status, 201);
   assert.equal((await ana.post('/wallet/send', { to: 'beto@example.com', amount: 20 })).status, 201);
+  await settle();
   assert.equal(await balance(ana), 50);
   assert.equal(await balance(beto), 50);
   assert.equal((await beto.get('/notifications')).data.notifications.length, 2);
@@ -60,6 +85,7 @@ test('cuentas, sesiones y transferencias', async () => {
   // Envíos simultáneos: nunca se gasta más que el saldo
   const results = await Promise.all(Array.from({ length: 5 }, () => ana.post('/wallet/send', { to: 'beto@example.com', amount: 20 })));
   assert.equal(results.filter((r) => r.status === 201).length, 2);
+  await settle();
   assert.equal(await balance(ana), 10);
   assert.equal(await balance(beto), 90);
 
@@ -67,13 +93,68 @@ test('cuentas, sesiones y transferencias', async () => {
   assert.equal((await beto.post('/pay/card', { pin: '4821', password: PW })).status, 201);
   const paid = await beto.post('/pay/direct', { to: 'ana@example.com', amount: 5, pin: '4821', key: 'a'.repeat(32) });
   assert.equal(paid.status, 201, JSON.stringify(paid.data));
+  await settle();
   assert.equal(await balance(ana), 15);
+  assert.match((await beto.get('/pay/charges/' + paid.data.charge.code)).data.charge.txHash, /^[0-9a-f]{64}$/);
+
+  // Cada movimiento tiene su transacción en la red y el saldo coincide con la wallet
+  const hist = (await ana.get('/transactions')).data.transactions;
+  assert.ok(hist.every((t) => t.status === 'completed' && net.txs.has(t.txHash)));
+  const a = await addr(ana);
+  assert.equal(await net.usdt(a), 15e6);
+  assert.ok(await net.trx(a) > 0);
+
+  // Un depósito externo se acredita una sola vez; los movimientos propios no se duplican
+  const ext = net.external(a, 7e6);
+  for (let i = 0; i < 2; i++) { await db.prepare('DELETE FROM locks WHERE key LIKE ?').run('deposits|%'); await chain.syncDeposits(ana.user.id); }
+  assert.equal(await balance(ana), 22);
+  assert.ok((await ana.get('/transactions')).data.transactions.some((t) => t.txHash === ext));
+
+  // Retiro a una wallet externa
+  const out = generateTronWallet().address;
+  assert.equal((await ana.post('/wallet/withdraw', { address: out, amount: 10 })).status, 201);
+  await settle();
+  assert.equal(await net.usdt(out), 10e6);
+  assert.equal(await balance(ana), 12);
+
+  // Si la red rechaza, se devuelve el saldo
+  net.reject = true;
+  assert.equal((await ana.post('/wallet/send', { to: 'beto@example.com', amount: 2 })).status, 201);
+  await settle();
+  net.reject = false;
+  assert.equal(await balance(ana), 12);
+  assert.equal(await balance(beto), 85);
+  assert.equal((await ana.get('/transactions')).data.transactions[0].status, 'failed');
 
   // Cerrar sesión invalida el token
   const old = ana.cookie();
   await ana.post('/auth/logout');
   ana.use(old);
   assert.equal((await ana.get('/auth/me')).status, 401);
+});
+
+test('solo red de prueba', async () => {
+  const { spawnSync } = await import('node:child_process');
+  const r = spawnSync(process.execPath, ['-e', "import('./server/config.js')"], { env: { ...process.env, TRON_NETWORK: 'mainnet' }, encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /Nile/);
+  const c = await register('Cami Prueba', 'cami@example.com');
+  net.trxMap.set(chain.HOT_ADDRESS, 0);
+  assert.equal((await c.post('/wallet/deposit-demo', { amount: 10 })).status, 503);
+  net.trxMap.set(chain.HOT_ADDRESS, 1e12);
+
+  const card = await c.post('/cards', { password: PW, consent: true, brand: 'visa', last4: '4242', expMonth: 12, expYear: 2099, holder: 'Cami Prueba' });
+  assert.equal(card.status, 201, JSON.stringify(card.data));
+  const cardId = (await c.get('/cards')).data.cards[0].id;
+  const buy = await c.post('/buy', { amount: 50, cardId });
+  assert.equal(buy.status, 201, JSON.stringify(buy.data));
+  await settle();
+  assert.equal(await balance(c), buy.data.usdt);
+  const sell = await c.post('/sell', { amount: 20, cardId });
+  assert.equal(sell.status, 201, JSON.stringify(sell.data));
+  await settle();
+  assert.equal(await net.usdt(await addr(c)), Math.round((await balance(c)) * 1e6));
+  assert.ok((await c.get('/transactions')).data.transactions.every((t) => t.txHash && t.status === 'completed'));
 });
 
 test('límites y origen', async () => {

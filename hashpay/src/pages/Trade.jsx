@@ -6,6 +6,7 @@ import { fmtUsd, fmtUsdt, fmtDate, BRAND_LABEL } from '../format.js';
 import { Coin, Modal } from '../components/ui.jsx';
 import { Modes, Amount, percents } from '../components/MoneyForm.jsx';
 import PriceChart from '../components/PriceChart.jsx';
+import { ChainStatus, MiniChain } from '../components/Explorer.jsx';
 
 const BUY_PRESETS = [50, 100, 250, 500];
 
@@ -29,8 +30,11 @@ export default function Trade() {
     api.get('/cards').then((d) => { const ok = d.cards.filter((c) => !c.expired); setCards(ok); if (ok[0]) setCardId(String(ok[0].id)); });
   }, []);
   useEffect(() => {
-    api.get('/transactions?limit=200').then((d) => setOrders(d.transactions.filter((t) => t.type === 'buy' || t.type === 'sell').slice(0, 8))).catch(() => {});
-  }, [wallet?.balanceUsdt]);
+    const load = () => api.get('/transactions?limit=200').then((d) => setOrders(d.transactions.filter((t) => t.type === 'buy' || t.type === 'sell').slice(0, 8))).catch(() => {});
+    load();
+    const t = setInterval(load, 6000);
+    return () => clearInterval(t);
+  }, [wallet?.balanceUsdt, done?.id]);
 
   // Cotización en vivo
   useEffect(() => {
@@ -102,7 +106,7 @@ export default function Trade() {
 
             <button className={'btn btn-block pay-cta ' + (buy ? 'btn-green' : 'btn-red')} disabled={!ready}>{cta}</button>
             <div className="muted" style={{ fontSize: 12, textAlign: 'center' }}>
-              {buy ? 'Se acreditan al instante en tu billetera' : 'El banco lo acredita en 1 a 5 días hábiles'}
+              {buy ? 'Se acreditan en tu wallet de TRON Nile al confirmarse' : 'El banco lo acredita en 1 a 5 días hábiles'}
             </div>
           </form>
         </div>
@@ -125,7 +129,7 @@ export default function Trade() {
               return (
                 <div key={o.id} className="mini-tx">
                   <span className={'tx-ic ' + (inb ? 'in' : 'out')}>{inb ? '+' : '−'}</span>
-                  <div className="tx-main" style={{ flex: 1 }}><b>{inb ? 'Compra' : 'Venta'}</b><span className="muted">•••• {o.cardLast4} · {fmtDate(o.createdAt)}</span></div>
+                  <div className="tx-main" style={{ flex: 1 }}><b>{inb ? 'Compra' : 'Venta'}</b><span className="muted">•••• {o.cardLast4} · {fmtDate(o.createdAt)}</span><MiniChain t={o} /></div>
                   <div style={{ textAlign: 'right' }}><b className={'num ' + (inb ? 'green' : '')}>{inb ? '+' : '-'}{fmtUsdt(o.usdt)} USDT</b><div className="muted num" style={{ fontSize: 12 }}>{fmtUsd(o.usd)}</div></div>
                 </div>
               );
@@ -146,7 +150,7 @@ export default function Trade() {
             <div className="kv"><span>Precio</span><span className="num">{quote.price.toFixed(4)} USD</span></div>
             <div className="kv"><span>Comisión</span><span className="num">{fmtUsd(quote.feeUsd)}</span></div>
             <div className="kv"><span>Tarjeta</span><span>{card && `${BRAND_LABEL[card.brand]} •••• ${card.last4}`}</span></div>
-            <div className="kv"><span>Red</span><span>TRON (TRC20)</span></div>
+            <div className="kv"><span>Red</span><span>TRON Nile (TRC20)</span></div>
           </div>
           <div className="notice" style={{ margin: '12px 0' }}>El precio final puede variar levemente al confirmar.</div>
           <div className="row">
@@ -160,12 +164,13 @@ export default function Trade() {
         <Modal onClose={() => setDone(null)}>
           <div style={{ textAlign: 'center' }}>
             <div className="success-ring">✓</div>
-            <h2 style={{ margin: '12px 0 4px' }}>{done.side === 'buy' ? '¡Compra completada!' : '¡Venta completada!'}</h2>
+            <h2 style={{ margin: '12px 0 4px' }}>{done.side === 'buy' ? '¡Compra en camino!' : '¡Venta en camino!'}</h2>
             <p className="muted" style={{ marginTop: 0 }}>
               {done.side === 'buy'
-                ? <>Se acreditaron <b className="yellow num">{fmtUsdt(done.usdt)} USDT</b> en tu billetera.</>
-                : <>Se enviaron <b className="yellow num">{fmtUsd(done.usd)}</b> a tu tarjeta.</>}
+                ? <>Van <b className="yellow num">{fmtUsdt(done.usdt)} USDT</b> a tu wallet de Nile.</>
+                : <>Se envían <b className="yellow num">{fmtUsd(done.usd)}</b> simulados a tu tarjeta.</>}
             </p>
+            <ChainStatus id={done.id} status={done.status} txHash={done.txHash} />
             <div className="row">
               <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setDone(null)}>Seguir operando</button>
               <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => go('wallet')}>Ir a billetera</button>
