@@ -1,0 +1,184 @@
+import { asyncRouter } from '../router.js';
+import { db, transaction, getBalance, addBalance, HttpError } from '../db.js';
+import { requireAuth, userLimit } from '../auth.js';
+import { isAddress } from '../crypto.js';
+import { NETWORK, FEES, LIMITS } from '../config.js';
+import { getPrice } from '../market.js';
+
+const r = asyncRouter();
+r.use(requireAuth);
+
+const listWallets = async (userId) =>
+  await db.prepare('SELECT id, network, address, type, label, created_at FROM wallets WHERE user_id = ? ORDER BY id').all(userId);
+
+r.get('/', async (req, res) => {
+  // Los retiros simulados se completan a los 10 segundos
+  await db.prepare("UPDATE transactions SET status = 'completed' WHERE user_id = ? AND type = 'withdraw' AND status = 'pending' AND created_at <= datetime('now', '-10 seconds')").run(req.user.id);
+  res.json({
+    balanceUsdt: await getBalance(req.user.id) / 1e6,
+    wallets: await listWallets(req.user.id),
+    network: NETWORK,
+    fees: FEES,
+    limits: LIMITS,
+    demo: true,
+  });
+});
+
+// Activos soportados (orden fijo: el color de cada activo en el gráfico sigue este orden)
+const ASSETS = [{ symbol: 'USDT', name: 'Tether USD', network: 'TRC20', decimals: 6, price: () => getPrice() }];
+
+// Portafolio: disponible + en proceso (retiros en curso, ya descontados del saldo), valor en USD y % del total
+r.get('/assets', async (req, res) => {
+  const available = await getBalance(req.user.id);
+  const { m: pending } = await db.prepare(
+    "SELECT COALESCE(SUM(usdt_micro + fee_usdt_micro), 0) AS m FROM transactions WHERE user_id = ? AND type = 'withdraw' AND status IN ('pending','sending','broadcast','review')"
+  ).get(req.user.id);
+  const rows = ASSETS.map((a, slot) => {
+    const avail = available / 1e6, inProc = pending / 1e6, total = avail + inProc;
+    const price = a.price();
+    return { symbol: a.symbol, name: a.name, network: a.network, slot, available: avail, inProcess: inProc, total, price, usd: total * price };
+  });
+  const totalUsd = rows.reduce((s, x) => s + x.usd, 0);
+  res.json({
+    totalUsd,
+    assets: rows.map((x) => ({ ...x, pct: totalUsd > 0 ? (x.usd / totalUsd) * 100 : 0 })),
+  });
+});
+
+r.post('/link', userLimit('link', 10), async (req, res) => {
+  const address = String(req.body.address || '').trim();
+  const label = String(req.body.label || 'Mi wallet').trim().slice(0, 40) || 'Mi wallet';
+  if (!isAddress(address)) throw new HttpError(400, 'Dirección TRON (TRC20) inválida');
+  if ((await listWallets(req.user.id)).length >= 10) throw new HttpError(400, 'Llegaste al máximo de wallets vinculadas');
+  try {
+    await db.prepare("INSERT INTO wallets (user_id, address, type, label) VALUES (?, ?, 'external', ?)").run(req.user.id, address, label);
+  } catch {
+    throw new HttpError(409, 'Esa wallet ya está vinculada');
+  }
+  res.status(201).json({ wallets: await listWallets(req.user.id) });
+});
+
+r.delete('/:id', async (req, res) => {
+  const out = await db.prepare("DELETE FROM wallets WHERE id = ? AND user_id = ? AND type = 'external'").run(Number(req.params.id), req.user.id);
+  if (!out.changes) throw new HttpError(404, 'Wallet no encontrada');
+  res.json({ wallets: await listWallets(req.user.id) });
+});
+
+const findInternal = async (address) =>
+  await db.prepare(
+    "SELECT w.user_id, u.uid, u.name, u.email FROM wallets w JOIN users u ON u.id = w.user_id WHERE w.address = ? AND w.type = 'custodial'"
+  ).get(address);
+
+const maskEmail = (e) => { const [u, d] = e.split('@'); return u.slice(0, 2) + '***@' + d; };
+
+// Busca destinatario por email, ID de cuenta (UID) o dirección de depósito Hashpay
+export async function findRecipient(raw) {
+  const q = String(raw || '').trim();
+  if (!q) return null;
+  const base = "SELECT u.id AS user_id, u.uid, u.name, u.email FROM users u";
+  if (q.includes('@')) return await db.prepare(base + ' WHERE u.email = ?').get(q.toLowerCase());
+  if (/^\d{9}$/.test(q)) return await db.prepare(base + ' WHERE u.uid = ?').get(Number(q));
+  if (isAddress(q)) return await findInternal(q);
+  return null;
+}
+
+const publicRecipient = (u) => ({ uid: u.uid, name: u.name.split(' ')[0], email: maskEmail(u.email) });
+
+// Transferencia interna: off-chain, instantánea y sin comisión
+async function internalTransfer(fromId, toId, amountMicro, memo = null) {
+  const addr = async (id) => (await db.prepare("SELECT address FROM wallets WHERE user_id = ? AND type = 'custodial'").get(id)).address;
+  return await transaction(async () => {
+    await addBalance(fromId, -amountMicro);
+    await addBalance(toId, amountMicro);
+    const ins = db.prepare(
+      `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, counterparty_id, memo)
+       VALUES (?, ?, 'completed', ?, 0, 'INTERNAL', ?, ?, ?)`
+    );
+    await ins.run(toId, 'deposit', amountMicro, await addr(fromId), fromId, memo);
+    return (await ins.run(fromId, 'withdraw', amountMicro, await addr(toId), toId, memo)).lastInsertRowid;
+  });
+}
+
+const lookupLimit = userLimit('lookup', 60);
+const moveLimit = userLimit('move', 30);
+
+r.get('/recipient', lookupLimit, async (req, res) => {
+  const u = await findRecipient(req.query.q);
+  if (!u) throw new HttpError(404, 'No existe ninguna cuenta Hashpay con ese email o ID');
+  if (u.user_id === req.user.id) throw new HttpError(400, 'No podés enviarte a vos mismo');
+  res.json(publicRecipient(u));
+});
+
+r.post('/send', moveLimit, async (req, res) => {
+  const amount = Number(req.body.amount);
+  if (!Number.isFinite(amount) || amount < 0.01) throw new HttpError(400, 'Monto mínimo: 0.01 USDT');
+  if (amount > LIMITS.maxUsdt) throw new HttpError(400, `Monto máximo: ${LIMITS.maxUsdt} USDT`);
+  const u = await findRecipient(req.body.to);
+  if (!u) throw new HttpError(404, 'No existe ninguna cuenta Hashpay con ese email o ID');
+  if (u.user_id === req.user.id) throw new HttpError(400, 'No podés enviarte a vos mismo');
+  const memo = String(req.body.memo || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 80) || null;
+  const id = await internalTransfer(req.user.id, u.user_id, Math.round(amount * 1e6), memo);
+  res.status(201).json({ id, to: publicRecipient(u), amount, balanceUsdt: await getBalance(req.user.id) / 1e6 });
+});
+
+// Consulta si una dirección pertenece a un usuario Hashpay (para mostrar "transferencia interna")
+r.get('/lookup', lookupLimit, async (req, res) => {
+  const address = String(req.query.address || '').trim();
+  if (!isAddress(address)) throw new HttpError(400, 'Dirección inválida');
+  const u = await findInternal(address);
+  if (!u) return res.json({ internal: false });
+  if (u.user_id === req.user.id) return res.json({ internal: true, self: true });
+  res.json({ internal: true, name: u.name.split(' ')[0], email: maskEmail(u.email) });
+});
+
+// Retiro simulado: descuenta el saldo y queda pendiente unos segundos
+r.post('/withdraw', moveLimit, async (req, res) => {
+  const address = String(req.body.address || '').trim();
+  const amount = Number(req.body.amount);
+  if (!isAddress(address)) throw new HttpError(400, 'Dirección TRON (TRC20) inválida');
+  if (!Number.isFinite(amount) || amount < LIMITS.minWithdraw)
+    throw new HttpError(400, `Mínimo de retiro: ${LIMITS.minWithdraw} USDT`);
+  if (amount > LIMITS.maxUsdt) throw new HttpError(400, `Monto máximo: ${LIMITS.maxUsdt} USDT`);
+  const own = await db.prepare("SELECT 1 FROM wallets WHERE user_id = ? AND address = ? AND type = 'custodial'").get(req.user.id, address);
+  if (own) throw new HttpError(400, 'No podés retirar a tu propia wallet Hashpay');
+
+  const amountMicro = Math.round(amount * 1e6);
+
+  // Destino = wallet de otro usuario Hashpay -> transferencia interna (off-chain, instantánea, sin comisión)
+  const recipient = await findInternal(address);
+  if (recipient) {
+    const id = await internalTransfer(req.user.id, recipient.user_id, amountMicro);
+    return res.status(201).json({ id, internal: true, balanceUsdt: await getBalance(req.user.id) / 1e6 });
+  }
+
+  const feeMicro = Math.round(FEES.withdrawUsdt * 1e6);
+  const tx = await transaction(async () => {
+    await addBalance(req.user.id, -(amountMicro + feeMicro));
+    const { lastInsertRowid } = await db.prepare(
+      `INSERT INTO transactions (user_id, type, status, usdt_micro, fee_usdt_micro, network, address, tx_hash)
+       VALUES (?, 'withdraw', 'pending', ?, ?, ?, ?, NULL)`
+    ).run(req.user.id, amountMicro, feeMicro, NETWORK.id, address);
+    return lastInsertRowid;
+  });
+  res.status(201).json({ id: tx, balanceUsdt: await getBalance(req.user.id) / 1e6 });
+});
+
+// Depósito de prueba con fondos simulados
+r.post('/deposit-demo', userLimit('deposit', 10), async (req, res) => {
+  const amount = Number(req.body.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || amount > 5000) throw new HttpError(400, 'Monto inválido (máx 5000)');
+  const wallet = await db.prepare("SELECT address FROM wallets WHERE user_id = ? AND type = 'custodial'").get(req.user.id);
+  const micro = Math.round(amount * 1e6);
+  await transaction(async () => {
+    await addBalance(req.user.id, micro);
+    await db.prepare(
+      `INSERT INTO transactions (user_id, type, status, usdt_micro, network, address, tx_hash)
+       VALUES (?, 'deposit', 'completed', ?, ?, ?, NULL)`
+    ).run(req.user.id, micro, NETWORK.id, wallet.address);
+  });
+  res.status(201).json({ balanceUsdt: await getBalance(req.user.id) / 1e6 });
+});
+
+r.get('/network', (req, res) => res.json({ network: NETWORK, hot: null }));
+
+export default r;
