@@ -1,5 +1,5 @@
 import { db } from "../db.js";
-import { proxyNiceHashRigs2WithExtras } from "./nicehashExternalRigsMerge.js";
+import { fetchMonitorBtcUsd, fetchNiceHashExternalRigs2Only } from "./nicehashExternalRigsMerge.js";
 import { nhAcceptedSpeedLooksLikeTh, nhPickPrimaryMiningStat, nhRigSpeedAcceptedFromStats } from "./nhSpeedAccepted.js";
 import {
   artDayKey,
@@ -25,19 +25,9 @@ type WatcherIn = { id: string; name: string };
 type Pair = [number, number];
 
 const boardCache = new Map<string, { at: number; body: Record<string, unknown> }>();
-
-function stripPayload(data: Record<string, unknown>): Record<string, unknown> {
-  const out = { ...data };
-  delete out._sgi;
-  return out;
-}
-
-function spotOf(data: Record<string, unknown>): number | null {
-  const sgi = data._sgi;
-  if (!sgi || typeof sgi !== "object") return null;
-  const n = Number((sgi as { btcSpotUsd?: unknown }).btcSpotUsd);
-  return Number.isFinite(n) && n > 0 ? n : null;
-}
+const boardInflight = new Map<string, Promise<Record<string, unknown>>>();
+const BOARD_FRESH_MS = 45_000;
+const BOARD_STALE_MS = 5 * 60_000;
 
 function rigShares(payload: Record<string, unknown>): RigShare[] {
   const list = payload.miningRigs;
@@ -156,28 +146,30 @@ async function earningsFor(userId: number, watchers: WatcherIn[]) {
   const days: Record<string, Record<string, number>> = {};
   const byWatcher: Record<string, number> = {};
   let since: number | null = null;
-  for (const w of watchers) {
+  const parts = await mapPool(watchers, 6, async (w) => {
     await ensureCreditDays(userId, w.id);
     const credited = await sumNhCredits(userId, w.id);
-    byWatcher[w.id] = credited.lifetimeBtc;
     const rows = (await db
       .prepare(
         `SELECT day_key, btc FROM nh_watcher_credit_days
          WHERE user_id = ? AND watcher_id = ? AND day_key >= ?`
       )
       .all(userId, w.id, fromKey)) as Array<{ day_key?: unknown; btc?: unknown }>;
-    for (const row of rows) {
+    const first = (await db
+      .prepare(`SELECT MIN(sample_t) AS mn FROM nh_watcher_credit_deltas WHERE user_id = ? AND watcher_id = ?`)
+      .get(userId, w.id)) as { mn?: unknown } | undefined;
+    return { w, lifetime: credited.lifetimeBtc, rows, mn: Number(first?.mn) };
+  });
+  for (const part of parts) {
+    byWatcher[part.w.id] = part.lifetime;
+    for (const row of part.rows) {
       const day = String(row.day_key ?? "");
       const btc = Number(row.btc);
       if (!day || !(btc > 0)) continue;
       const bucket = days[day] || (days[day] = {});
-      bucket[`${w.id}|${w.name}`] = (bucket[`${w.id}|${w.name}`] || 0) + btc;
+      bucket[`${part.w.id}|${part.w.name}`] = (bucket[`${part.w.id}|${part.w.name}`] || 0) + btc;
     }
-    const first = (await db
-      .prepare(`SELECT MIN(sample_t) AS mn FROM nh_watcher_credit_deltas WHERE user_id = ? AND watcher_id = ?`)
-      .get(userId, w.id)) as { mn?: unknown } | undefined;
-    const mn = Number(first?.mn);
-    if (Number.isFinite(mn) && mn > 0 && (since == null || mn < since)) since = mn;
+    if (Number.isFinite(part.mn) && part.mn > 0 && (since == null || part.mn < since)) since = part.mn;
   }
   return { since: since ?? Date.now(), days, byWatcher };
 }
@@ -197,35 +189,34 @@ async function mapPool<T, R>(items: T[], size: number, fn: (item: T) => Promise<
   return out;
 }
 
-export async function buildNhMonitorBoard(
+async function rebuildNhMonitorBoard(
   userId: number,
   watchers: WatcherIn[],
-  refresh: boolean
+  key: string
 ): Promise<Record<string, unknown>> {
-  const key = `${userId}|${watchers.map((w) => w.id).join(",")}`;
-  const hit = boardCache.get(key);
-  if (!refresh && hit && Date.now() - hit.at < 45_000) return hit.body;
-
   const payload: Record<string, Record<string, unknown>> = {};
   const err: Record<string, string> = {};
-  let btcUsd: number | null = null;
   const live: { id: string; rigs: ReturnType<typeof liveRigs> }[] = [];
+  const spotP = fetchMonitorBtcUsd();
 
-  await mapPool(watchers, 4, async (w) => {
-    const res = await proxyNiceHashRigs2WithExtras(w.id, null);
+  await mapPool(watchers, 8, async (w) => {
+    const res = await fetchNiceHashExternalRigs2Only(w.id);
     if (!res.ok) {
       err[w.id] = res.message;
       return;
     }
-    if (btcUsd == null) btcUsd = spotOf(res.data);
-    payload[w.id] = stripPayload(res.data);
-    const rigs = liveRigs(res.data);
-    live.push({ id: w.id, rigs });
-    await persistNhWatcherRigHashSamplesFromPayload(userId, w.id, res.data).catch(() => undefined);
+    payload[w.id] = res.obj;
+    live.push({ id: w.id, rigs: liveRigs(res.obj) });
+  });
+
+  await mapPool(live, 6, async (row) => {
+    const data = payload[row.id];
+    if (!data) return;
+    await persistNhWatcherRigHashSamplesFromPayload(userId, row.id, data, { maintain: false }).catch(() => undefined);
     await upsertNhSpeedLog(
       userId,
-      w.id,
-      rigs.map((r) => ({
+      row.id,
+      row.rigs.map((r) => ({
         rigKey: nhSpeedLogRigKey(r.rigId),
         label: r.label,
         t: Date.now(),
@@ -233,26 +224,40 @@ export async function buildNhMonitorBoard(
         algorithm: r.algorithm,
       }))
     );
-    await syncNhCreditDeltas(userId, w.id);
-    await allocateNiceHashRigBtc(userId, w.id, rigShares(res.data)).catch(() => undefined);
+  });
+
+  // Los créditos y el reparto por equipo siguen en segundo plano: el cron ya los guarda cada minuto
+  // y la respuesta del tablero no tiene que esperar otra ronda de NiceHash.
+  void mapPool(live, 4, async (row) => {
+    const data = payload[row.id];
+    if (!data) return;
+    await syncNhCreditDeltas(userId, row.id);
+    await allocateNiceHashRigBtc(userId, row.id, rigShares(data)).catch(() => undefined);
+  }).catch(() => undefined);
+
+  const histById = new Map<string, Awaited<ReturnType<typeof readWatcherHistory>>>();
+  await mapPool(watchers, 6, async (w) => {
+    histById.set(w.id, await readWatcherHistory(userId, w.id));
   });
 
   const dayAgo = Date.now() - DAY_MS;
-  const thin: typeof live = [];
-  for (const row of live) {
-    const hist = await readWatcherHistory(userId, row.id);
+  const thin = live.filter((row) => {
+    const hist = histById.get(row.id);
+    if (!hist) return true;
     const rigPoints = Object.values(hist.rigs).reduce((n, pts) => n + pts.filter((p) => p[1] > 0).length, 0);
-    if (rigPoints < 8 || hist.sha.size + hist.scr.size < 2) thin.push(row);
+    return rigPoints < 8 || hist.sha.size + hist.scr.size < 2;
+  });
+  if (thin.length) {
+    void mapPool(thin, 3, (row) =>
+      syncNhSpeedLogFromNiceHash(userId, row.id, row.rigs, dayAgo).catch(() => undefined)
+    ).catch(() => undefined);
   }
-  await mapPool(thin, 3, (row) =>
-    syncNhSpeedLogFromNiceHash(userId, row.id, row.rigs, dayAgo).catch(() => undefined)
-  );
 
   const history: Record<string, Record<string, Pair[]>> = {};
   const totalSha = new Map<number, number>();
   const totalScr = new Map<number, number>();
   for (const w of watchers) {
-    const hist = await readWatcherHistory(userId, w.id);
+    const hist = histById.get(w.id) ?? { rigs: {}, sha: new Map<number, number>(), scr: new Map<number, number>() };
     history[w.id] = {
       ...hist.rigs,
       __nhToolbarSumTh: pairsOf(hist.sha),
@@ -266,7 +271,7 @@ export async function buildNhMonitorBoard(
     __nhToolbarSumMh: pairsOf(totalScr),
   };
 
-  const earnings = await earningsFor(userId, watchers);
+  const [earnings, btcUsd] = await Promise.all([earningsFor(userId, watchers), spotP]);
   const body = {
     watchers,
     payload,
@@ -278,4 +283,30 @@ export async function buildNhMonitorBoard(
   };
   boardCache.set(key, { at: Date.now(), body });
   return body;
+}
+
+export async function buildNhMonitorBoard(
+  userId: number,
+  watchers: WatcherIn[],
+  refresh: boolean
+): Promise<Record<string, unknown>> {
+  const key = `${userId}|${watchers.map((w) => w.id).join(",")}`;
+  const hit = boardCache.get(key);
+  const age = hit ? Date.now() - hit.at : Number.POSITIVE_INFINITY;
+  if (!refresh && hit && age < BOARD_FRESH_MS) return hit.body;
+
+  const pending = boardInflight.get(key);
+  if (!refresh && hit && age < BOARD_STALE_MS) {
+    if (!pending) {
+      const job = rebuildNhMonitorBoard(userId, watchers, key).finally(() => boardInflight.delete(key));
+      boardInflight.set(key, job);
+      void job.catch(() => undefined);
+    }
+    return hit.body;
+  }
+  if (pending && !refresh) return pending;
+
+  const job = rebuildNhMonitorBoard(userId, watchers, key).finally(() => boardInflight.delete(key));
+  boardInflight.set(key, job);
+  return job;
 }
