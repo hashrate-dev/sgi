@@ -65,7 +65,8 @@ export async function nhRigHashTrimPerRig(userId: number, watcherId: string): Pr
 export async function persistNhWatcherRigHashSamplesFromPayload(
   userId: number,
   watcherId: string,
-  payload: Record<string, unknown>
+  payload: Record<string, unknown>,
+  opts?: { maintain?: boolean }
 ): Promise<number> {
   const wid = watcherId.trim().toLowerCase();
   if (!wid) return 0;
@@ -161,8 +162,10 @@ export async function persistNhWatcherRigHashSamplesFromPayload(
     );
   }
 
-  await nhRigHashPruneOld(userId, wid);
-  await nhRigHashTrimPerRig(userId, wid);
+  if (opts?.maintain !== false) {
+    await nhRigHashPruneOld(userId, wid);
+    await nhRigHashTrimPerRig(userId, wid);
+  }
 
   return inserted;
 }

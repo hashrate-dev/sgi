@@ -1712,7 +1712,7 @@ export function MonitorEquiposAsicPage() {
   const src = `/asic/monitor-front.html?watcher=${encodeURIComponent(watcher)}&slot=${encodeURIComponent(slot)}`;
   return (
     <div className="asic-monitor-zip">
-      <iframe className="asic-monitor-zip-frame" title="Monitor de equipos ASIC" src={src} />
+      <iframe className="asic-monitor-zip-frame" title="Monitor de equipos ASIC" src={src} loading="eager" />
     </div>
   );
 }

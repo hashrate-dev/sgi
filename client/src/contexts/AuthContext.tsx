@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { setStoredAuth, clearStoredAuth, getStoredToken } from "../lib/auth";
+import { setStoredAuth, clearStoredAuth, getStoredToken, getStoredUser } from "../lib/auth";
 import { clearMarketplaceCorpHomeCache } from "../lib/marketplaceCorpHomeCache.js";
 import { clearMarketplaceVitrinaCache } from "../lib/marketplaceVitrinaCache.js";
 
@@ -25,17 +25,20 @@ type AuthContextValue = {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const bootUser = typeof window !== "undefined" ? getStoredUser() : null;
+  const [user, setUser] = useState<AuthUser | null>(bootUser);
+  const [loading, setLoading] = useState(!bootUser);
 
   useEffect(() => {
     let cancelled = false;
     void wakeUpBackend();
     const t = setTimeout(() => {
-      if (!cancelled) {
+      if (!cancelled && !getStoredUser()) {
         setLoading(false);
         setUser(null);
         clearStoredAuth();
+      } else if (!cancelled) {
+        setLoading(false);
       }
     }, 8000);
     getMe()

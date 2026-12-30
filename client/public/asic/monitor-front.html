@@ -9,7 +9,7 @@
   Datos en vivo de NiceHash. El hashrate y el BTC acreditado quedan en la base 6 meses.
 -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=optional" rel="stylesheet">
 <style>
 :root{
   --bg:#07090a; --panel:rgba(20,26,25,.62); --panel-solid:#111716; --panel2:rgba(255,255,255,.035);
@@ -73,15 +73,15 @@ kbd{font:500 11px var(--mono);padding:2px 6px;border-radius:6px;background:var(-
 .dot{width:8px;height:8px;border-radius:50%;background:currentColor;animation:ping 1.8s infinite}
 @keyframes ping{0%{box-shadow:0 0 0 0 color-mix(in srgb,currentColor 60%,transparent)}80%,100%{box-shadow:0 0 0 8px transparent}}
 
-.head{margin:8px 0 18px}
-h1{font:600 clamp(28px,3.4vw,42px)/1.05 var(--disp);letter-spacing:-.03em}
+.head{margin:8px 0 18px;min-height:72px}
+h1{font:600 clamp(28px,3.4vw,42px)/1.05 var(--disp);letter-spacing:-.03em;min-height:1.05em}
 h1 .grad{background:linear-gradient(90deg,var(--sha),var(--sha2) 50%,var(--scr));-webkit-background-clip:text;background-clip:text;color:transparent}
 .lead{color:var(--muted);margin-top:8px;font-size:14px}
 
 .head-row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .exit-scope{height:34px;padding:0 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line2);color:var(--text);font-size:12.5px;font-weight:600}
 .exit-scope:hover{border-color:var(--sha)}
-.accts{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px;border-radius:16px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px);margin-bottom:18px}
+.accts{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px;border-radius:16px;background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(16px);margin-bottom:18px;min-height:45px}
 .accts::-webkit-scrollbar{display:none}
 .acct{display:flex;align-items:center;gap:8px;padding:8px 13px;border-radius:12px;font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap;transition:.2s}
 .acct[data-w="TOTAL"]{position:sticky;left:0;z-index:2;background:var(--panel-solid)}
@@ -92,7 +92,8 @@ h1 .grad{background:linear-gradient(90deg,var(--sha),var(--sha2) 50%,var(--scr))
 .acct.bad small{color:var(--bad)}
 
 .bento{display:grid;grid-template-columns:repeat(12,1fr);gap:16px}
-.card{background:var(--panel);border-radius:var(--r);box-shadow:var(--glow);backdrop-filter:blur(20px) saturate(140%);padding:20px;position:relative;overflow:hidden;min-width:0;animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
+.card{background:var(--panel);border-radius:var(--r);box-shadow:var(--glow);backdrop-filter:blur(20px) saturate(140%);padding:20px;position:relative;overflow:hidden;min-width:0}
+body.ready .card{animation:rise .6s cubic-bezier(.2,.8,.2,1) both}
 @keyframes rise{from{opacity:0;transform:translateY(12px)}}
 .card::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;background:radial-gradient(400px circle at var(--mx,50%) var(--my,-20%),rgba(255,255,255,.06),transparent 40%);opacity:0;transition:opacity .3s}
 .card:hover::after{opacity:1}
@@ -224,7 +225,7 @@ h1 .grad{background:linear-gradient(90deg,var(--sha),var(--sha2) 50%,var(--scr))
 .heat .hx{text-align:center}
 .heat-legend{display:flex;gap:14px;align-items:center;font-size:11px;color:var(--muted);margin-top:12px;flex-wrap:wrap}
 .heat-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-right:5px}
-.heat-bill{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+.heat-bill{margin-top:14px;border-top:1px solid var(--line);padding-top:12px;min-height:168px}
 .heat-bill .bill-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;margin-bottom:10px}
 .heat-bill .dc{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:0;flex:1 1 auto}
 .heat-bill .alerts{flex:0 1 440px;display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-content:flex-start;max-height:156px;overflow:auto;scrollbar-width:thin;scrollbar-color:#3d4c47 transparent}
@@ -396,7 +397,7 @@ footer{color:var(--dim);font-size:12px;text-align:center;margin-top:44px}
     <section id="resumen">
       <div class="head">
         <div class="head-row">
-          <h1 id="h1" hidden></h1>
+          <h1 id="h1">Todos los <span class="grad">equipos</span></h1>
           <button type="button" class="exit-scope" id="exitScope" hidden>Volver a toda la flota</button>
         </div>
         <p class="lead" id="lead">Cargando datos de NiceHash…</p>
@@ -706,52 +707,95 @@ function normRig(r,i,w,p){
 }
 
 /* ======================= Carga de datos ======================= */
+const BOARD_CACHE_KEY='hrsMonitorV2:board';
+function slotStamp(){return loadSlots().map(w=>w.id).join(',')+'|'+loadVia().map(v=>v.accessKey).join(',')}
+function readBoardCache(){
+  try{
+    const raw=sessionStorage.getItem(BOARD_CACHE_KEY);
+    if(!raw)return null;
+    const j=JSON.parse(raw);
+    if(!j||!j.lastPoll||Date.now()-Number(j.lastPoll)>10*60*1000)return null;
+    return j;
+  }catch{return null}
+}
+function writeBoardCache(board){
+  try{sessionStorage.setItem(BOARD_CACHE_KEY,JSON.stringify(board))}catch{}
+}
+function paintBootChrome(){
+  const h1=$('#h1');
+  h1.hidden=false;
+  if(S.w==='TOTAL') h1.innerHTML='Todos los <span class="grad">equipos</span>';
+  if($('#accts').children.length) return;
+  const slots=loadSlots();
+  $('#accts').innerHTML=`<button class="acct ${S.w==='TOTAL'?'on':''}" data-w="TOTAL"><i style="background:conic-gradient(var(--sha),var(--sha2),var(--scr),var(--sha))"></i>Toda la flota <small>…</small></button>`+
+    slots.map((w,i)=>`<button class="acct ${S.w===w.id?'on':''}" data-w="${esc(w.id)}"><i style="background:${COLORS[i%COLORS.length]}"></i>${esc(w.name)} <small>…</small></button>`).join('');
+}
+function applyBoard(board, animate){
+  RAW=board;
+  const picked=[],viaAt=new Map();
+  for(const w of (RAW.watchers||[])){
+    const via=String(w.id||'').startsWith('via:')||RAW.payload?.[w.id]?.pool==='viabtc';
+    const name=String(w.name||'').trim().toUpperCase();
+    if(!via||!name){picked.push(w);continue}
+    if(!viaAt.has(name)){viaAt.set(name,picked.length);picked.push(w);continue}
+    const i=viaAt.get(name);
+    const n=(RAW.payload?.[w.id]?.miningRigs||[]).length, pn=(RAW.payload?.[picked[i].id]?.miningRigs||[]).length;
+    if(n>pn) picked[i]=w;
+  }
+  D.watchers=picked.map((w,i)=>({id:w.id,name:w.name,color:COLORS[i%COLORS.length]}));
+  if(!D.watchers.length){renderBlank('nowatchers');return false}
+  if(!RAW.lastPoll){setPill('load','Leyendo NiceHash…');return 'retry'}
+  if(pendingSlot!=null&&D.watchers[pendingSlot]){S.w=D.watchers[pendingSlot].id;pendingSlot=null}
+  if(S.w!=='TOTAL'&&!wById(S.w))S.w='TOTAL';
+  D.payload=RAW.payload||{};D.err=RAW.err||{};D.btcUsd=num(RAW.btcUsd);
+  const rigs=[];const rigBy=new Map();
+  D.watchers.forEach(w=>{const p=D.payload[w.id];if(!p)return;(p.miningRigs||[]).forEach((rig,j)=>{
+    const n=normRig(rig,j,w,p),k=fleetKey(n),prev=rigBy.get(k);
+    if(!prev){rigBy.set(k,n);rigs.push(n);return}
+    const better=(n.mining&&!prev.mining)||(n.mining===prev.mining&&n.hr>prev.hr);
+    if(better){prev._old={wid:prev.wid,key:prev.key};Object.assign(prev,n)}
+    else (prev._alts||(prev._alts=[])).push({wid:n.wid,key:n.key});
+  })});
+  D.rigs=rigs;
+  D.hist={};for(const[wid,m]of Object.entries(RAW.history||{})){D.hist[wid]={};for(const[k,arr]of Object.entries(m||{}))D.hist[wid][k]=(Array.isArray(arr)?arr:[]).map(p=>Array.isArray(p)?{t:+p[0],v:+p[1]}:{t:+p.t,v:+p.v}).filter(p=>p.t>0)}
+  for(const r of rigs){const alts=[...(r._old?[r._old]:[]),...(r._alts||[])];for(const a of alts)mergeHist(a.wid,a.key,r.wid,r.key);delete r._old;delete r._alts}
+  loadSummary();
+  restoreBento();
+  D.loaded=true;D.lastSync=RAW.lastPoll;
+  const failed=D.watchers.filter(w=>D.err[w.id]);
+  setPill(failed.length===D.watchers.length?'err':'ok',failed.length===D.watchers.length?'Sin datos':'En vivo');
+  renderAll(animate);
+  void loadMonthUp();
+  return true;
+}
+async function fetchBoard(manual){
+  return api('/api/monitor-equipos-asic/board',{method:'POST',body:JSON.stringify({watchers:loadSlots(),viabtc:loadVia(),refresh:!!manual})});
+}
 async function loadAll(manual){
-  if(D.syncing)return;D.syncing=true;setPill('load','Sincronizando…');$('#refresh').classList.add('spin');
-  await syncAccounts();
+  if(D.syncing)return;D.syncing=true;setPill('load',D.loaded?'Sincronizando…':'Cargando…');$('#refresh').classList.add('spin');
   let retry=false;
   try{
-    const watchers=loadSlots();
-    RAW=await api('/api/monitor-equipos-asic/board',{method:'POST',body:JSON.stringify({watchers,viabtc:loadVia(),refresh:!!manual})});
-    const picked=[],viaAt=new Map();
-    for(const w of (RAW.watchers||[])){
-      const via=String(w.id||'').startsWith('via:')||RAW.payload?.[w.id]?.pool==='viabtc';
-      const name=String(w.name||'').trim().toUpperCase();
-      if(!via||!name){picked.push(w);continue}
-      if(!viaAt.has(name)){viaAt.set(name,picked.length);picked.push(w);continue}
-      const i=viaAt.get(name);
-      const n=(RAW.payload?.[w.id]?.miningRigs||[]).length, pn=(RAW.payload?.[picked[i].id]?.miningRigs||[]).length;
-      if(n>pn) picked[i]=w;
+    if(!D.loaded){
+      const cached=readBoardCache();
+      if(cached) applyBoard(cached,false);
     }
-    D.watchers=picked.map((w,i)=>({id:w.id,name:w.name,color:COLORS[i%COLORS.length]}));
-    if(!D.watchers.length){renderBlank('nowatchers');return}
-    if(!RAW.lastPoll){setPill('load','Leyendo NiceHash…');retry=true;return}
-    if(pendingSlot!=null&&D.watchers[pendingSlot]){S.w=D.watchers[pendingSlot].id;pendingSlot=null}
-    if(S.w!=='TOTAL'&&!wById(S.w))S.w='TOTAL';
-    D.payload=RAW.payload||{};D.err=RAW.err||{};D.btcUsd=num(RAW.btcUsd);
-    const rigs=[];const rigBy=new Map();
-    D.watchers.forEach(w=>{const p=D.payload[w.id];if(!p)return;(p.miningRigs||[]).forEach((rig,j)=>{
-      const n=normRig(rig,j,w,p),k=fleetKey(n),prev=rigBy.get(k);
-      if(!prev){rigBy.set(k,n);rigs.push(n);return}
-      const better=(n.mining&&!prev.mining)||(n.mining===prev.mining&&n.hr>prev.hr);
-      if(better){prev._old={wid:prev.wid,key:prev.key};Object.assign(prev,n)}
-      else (prev._alts||(prev._alts=[])).push({wid:n.wid,key:n.key});
-    })});
-    D.rigs=rigs;
-    D.hist={};for(const[wid,m]of Object.entries(RAW.history||{})){D.hist[wid]={};for(const[k,arr]of Object.entries(m||{}))D.hist[wid][k]=(Array.isArray(arr)?arr:[]).map(p=>Array.isArray(p)?{t:+p[0],v:+p[1]}:{t:+p.t,v:+p.v}).filter(p=>p.t>0)}
-    for(const r of rigs){const alts=[...(r._old?[r._old]:[]),...(r._alts||[])];for(const a of alts)mergeHist(a.wid,a.key,r.wid,r.key);delete r._old;delete r._alts}
-    loadSummary();
-    restoreBento();
-    D.loaded=true;D.lastSync=RAW.lastPoll;
+    const before=slotStamp();
+    const accountsP=syncAccounts();
+    let boardP=fetchBoard(manual);
+    await accountsP;
+    if(slotStamp()!==before) boardP=fetchBoard(false);
+    const board=await boardP;
+    const applied=applyBoard(board, !!manual);
+    if(applied==='retry'){retry=true;return}
+    if(applied) writeBoardCache(board);
     const failed=D.watchers.filter(w=>D.err[w.id]);
-    setPill(failed.length===D.watchers.length?'err':'ok',failed.length===D.watchers.length?'Sin datos':'En vivo');
-    renderAll();
-    void loadMonthUp();
     if(failed.length&&manual)toast(`No se pudo leer: ${failed.map(w=>`${w.name} (${D.err[w.id]})`).join(', ')}`,true);
     else if(manual)toast('Datos sincronizados con NiceHash');
   }catch(e){
-    setPill('err','Sin conexión');
-    toast(e.message||'No se pudo leer el monitor. Volvé a entrar a la cuenta.',true);
+    if(!D.loaded){
+      setPill('err','Sin conexión');
+      toast(e.message||'No se pudo leer el monitor. Volvé a entrar a la cuenta.',true);
+    }else setPill('ok','En vivo');
   }finally{D.syncing=false;$('#refresh').classList.remove('spin');if(retry)setTimeout(()=>loadAll(false),4000)}
 }
 
@@ -1259,10 +1303,10 @@ function pickAlgo(){
   $$('#algoSeg button').forEach(x=>x.classList.toggle('on',x.dataset.a===S.algo));
   $$('#algoF button').forEach(x=>x.classList.toggle('on',(x.dataset.v||'')===(S.fAlgo||'')));
 }
-function renderAll(){if(!D.loaded)return;pickAlgo();renderAccts();renderHead();renderLive();renderEarn();renderHealth();renderBars();renderDonut();renderWallet();renderHeat();renderFleet()}
+function renderAll(animate=true){if(!D.loaded)return;pickAlgo();renderAccts();renderHead();renderLive(animate);renderEarn();renderHealth();renderBars();renderDonut();renderWallet();renderHeat();renderFleet()}
 
 /* ======================= Interacción ======================= */
-async function setScope(w){if(S.w===w)return;S.w=w;renderAll();await loadSummary();renderEarn();renderBars();renderWallet();renderFleet()}
+async function setScope(w){if(!D.loaded||S.w===w)return;S.w=w;renderAll();await loadSummary();renderEarn();renderBars();renderWallet();renderFleet()}
 function toggleScope(w){setScope(S.w===w&&w!=='TOTAL'?'TOTAL':w)}
 $('#accts').onclick=e=>{const b=e.target.closest('.acct');if(b)toggleScope(b.dataset.w)};
 $('#legend').onclick=e=>{const b=e.target.closest('[data-w]');if(b)toggleScope(b.dataset.w)};
@@ -1447,6 +1491,7 @@ addEventListener('keydown',e=>{
 try{const u=JSON.parse(ls.get('hrs_facturacion_user')||'null');if(u?.username){$('#avatar').textContent=u.username.slice(0,2).toUpperCase();$('#avatar').title=u.username}}catch{}
 {const t=ls.get('hrsMonitorV2:theme');if(t)document.documentElement.dataset.theme=t;const bm=ls.get('hrsMonitorV2:bars');if(bm==='rig'||bm==='days')S.bars=bm;const v=ls.get('hrsMonitorV2:view');if(v==='table'){S.view='table';$$('#view button').forEach(x=>x.classList.toggle('on',x.dataset.v==='table'))}}
 {const q=new URLSearchParams(location.search);let w=q.get('watcher');const slot=q.get('slot');if(w&&UUID.test(w))S.w=w.toLowerCase();else{const n=Number(slot);if(Number.isFinite(n)&&n>=1)pendingSlot=n-1}}
+paintBootChrome();
 setInterval(updateCountdown,1000);
 setInterval(()=>{if(S.heat==='live'&&D.loaded&&!document.hidden){renderHeat();renderHealth();if(S.view!=='grid')renderFleet()}},15000);
 setInterval(()=>{if(!document.hidden)loadAll(false)},REFRESH_MS);

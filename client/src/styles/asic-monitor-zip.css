@@ -2,7 +2,7 @@
   width: 100%;
   max-width: none;
   margin: 0;
-  height: calc(100dvh - var(--sgi-topbar-h, 80px) - var(--sgi-footer-h, 52px));
+  height: calc(100dvh - var(--sgi-topbar-h, 77px) - var(--sgi-footer-h, 52px));
   min-height: 640px;
   background: #07090a;
 }
@@ -39,6 +39,8 @@ html.hrs-protected-green-bg:has(.asic-monitor-zip) #root {
   background-color: #07090a !important;
   overflow: hidden !important;
   scrollbar-width: none;
+  padding-bottom: 0 !important;
+  min-height: 100dvh;
 }
 
 .sgi-protected-root:has(.asic-monitor-zip)::-webkit-scrollbar {

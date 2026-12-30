@@ -147,7 +147,7 @@ export async function fetchBtcUsdFromNiceHashExchangeList(): Promise<number | nu
 }
 
 /** Solo rigs2 de NiceHash (sin extras). */
-async function fetchNiceHashExternalRigs2Only(
+export async function fetchNiceHashExternalRigs2Only(
   watcherId: string
 ): Promise<{ ok: true; obj: Record<string, unknown> } | { ok: false; status: number; message: string }> {
   const url = `https://api2.nicehash.com/main/api/v2/mining/external/${encodeURIComponent(watcherId)}/rigs2`;
@@ -219,6 +219,20 @@ export async function proxyNiceHashRigs2WithExtras(
 
   const extras = assembleSgiExtrasForRigs2Sync(rigsPart.obj, nhSpot, cgSpot, walletRes, hasWallet);
   return { ok: true, data: { ...rigsPart.obj, _sgi: extras } };
+}
+
+let boardSpotCache: { at: number; usd: number | null } | null = null;
+
+/**
+ * Tipo BTC/USD para el tablero: una sola consulta por minuto.
+ * NiceHash primero; CoinGecko solo si NiceHash no responde, para no esperar su timeout en cada watcher.
+ */
+export async function fetchMonitorBtcUsd(): Promise<number | null> {
+  if (boardSpotCache && Date.now() - boardSpotCache.at < 60_000) return boardSpotCache.usd;
+  const nh = await fetchBtcUsdFromNiceHashExchangeList();
+  const usd = nh ?? (await fetchBtcSpotUsd());
+  boardSpotCache = { at: Date.now(), usd };
+  return usd;
 }
 
 export async function fetchBtcSpotUsd(): Promise<number | null> {
