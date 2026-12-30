@@ -11,6 +11,7 @@ export const SGI_SCREEN_GRANT_IDS = [
   "ga-valores-garantias-asic",
   "ga-noticias",
   "ga-comunicacion",
+  "ga-agentes-hashrate",
   "ga-agentes-facturacion-hosting",
   "ga-cobros-pendientes",
   "hosting-billing",
@@ -124,6 +125,7 @@ export function isSgiScreenGrantId(k: string): boolean {
 export function grantsIncludeScreen(grants: string[] | null | undefined, screenId: string): boolean {
   if (grants == null) return true;
   if (grants.includes(screenId)) return true;
+  if (screenId === "ga-agentes-hashrate") return false;
   const legacy = SCREEN_TO_LEGACY[screenId];
   if (legacy && grants.includes(legacy)) return true;
   if (screenId === "ga-nuevos-leads" || screenId === "ga-leads-base") {

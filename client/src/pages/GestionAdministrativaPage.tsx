@@ -97,6 +97,12 @@ const hubItems: readonly HubItem[] = [
     label: "Comunicación",
     desc: "Bot de Telegram para comunicar operaciones de la granja de minería (energía, mantenimiento, hashrate)",
   },
+  {
+    to: "/gestion-administrativa/agentes-hashrate",
+    icon: "bi-people-fill",
+    label: "Agentes Hashrate",
+    desc: "Oficina de agentes: marketing, ventas, atención, mercado, operaciones, finanzas y control",
+  },
 ];
 
 export function GestionAdministrativaPage() {

@@ -172,6 +172,16 @@ export const SGI_PERMISSION_SCREEN_MAP: readonly SgiPermissionScreenRow[] = [
     audience: ["staff", "lector"],
   },
   {
+    id: "ga-agentes-hashrate",
+    zoneOrder: 10,
+    zone: "Gestión Administrativa",
+    legacyModule: "comunicacion",
+    title: "Agentes Hashrate — oficina de agentes",
+    routes: ["/gestion-administrativa/agentes-hashrate"],
+    accessNote: "Oficina interna de agentes. Gemini se usa solo desde el servidor, con la sesión del SGI.",
+    audience: ["staff"],
+  },
+  {
     id: "ga-agentes-facturacion-hosting",
     zoneOrder: 10,
     zone: "Gestión Administrativa",
