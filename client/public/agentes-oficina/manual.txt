@@ -1,0 +1,33 @@
+Fuente: hashrate.space, leído el 30/12/2026. Actualizá lo que cambie.
+
+EMPRESA
+- Hashrate Space (HRS GROUP S.A.). Sede: Juan de Salazar 1857, Asunción, Paraguay. Raíces en Uruguay.
+- Infraestructura para minería de criptomonedas: venta de equipos ASIC y hosting administrado.
+- Más de 11 años de experiencia en infraestructura. 4 datacenters, más de 20 MW, más de 5.400 mineros alojados, seguridad 24/7.
+- Los datacenters usan 100 % energía renovable.
+
+SERVICIOS
+- Venta de equipos, despacho aduanero, instalación, hosting, conectividad, seguridad física, mantenimiento, reparaciones y seguro de equipos.
+- El hosting es todo incluido: espacio en rack, soporte directo, resolución de incidencias menores, actualizaciones de firmware, técnicos en sitio, electricidad, refrigeración y red.
+- Cómo funciona: compra, envío, despacho aduanero, instalación y minería.
+
+COSTOS Y CONDICIONES
+- Energía: desde aprox. USD 0,07 a 0,078 por kWh, todo incluido. Ejemplo de la web: un S21 de 270 TH/s, alrededor de USD 200 por mes.
+- Para empezar: valor del equipo más un depósito en garantía de dos meses de energía, que se reembolsa al terminar el contrato.
+- Contrato inicial de 12 meses, con renovación automática por otros 12 salvo aviso previo.
+- Pago del equipo y del hosting: transferencia en dólares, USDT, USDC, BTC o ETH.
+- Precios de equipos: se ven en la web al registrarse. [Agregá acá los precios si querés que los usen los agentes]
+
+EQUIPOS EN LA TIENDA
+- Bitcoin (SHA-256): Antminer S21 de 235 TH/s (3.950 W), S21 de 245 TH/s (3.950 W), S21 de 270 TH/s (3.800 W), S23 de 305 TH/s (3.700 W).
+- Dogecoin + Litecoin: Antminer L9 de 17.000 MH/s (3.400 W).
+- Zcash: Antminer Z15K de 525 kSol/s (2.550 W) y 565 kSol/s (2.800 W); Z15 Pro de 840 kSol/s (2.800 W) y 860 kSol/s (2.700 W).
+- Monero: Antminer X9 de 1 MH/s (2.600 W), sin stock.
+
+GARANTÍA Y SOPORTE
+- Equipo nuevo: 12 meses de garantía de fábrica. Fuera de garantía hay servicio de reparación con repuestos originales.
+- El cliente ve sus mineros en tiempo real desde una aplicación. Lo minado va directo a su billetera; Hashrate no tiene acceso a esas monedas.
+
+CONTACTO
+- Ventas y hosting: sales@hashrate.space. Soporte 24/7: support@hashrate.space. Inversores: build@hashrate.space.
+- Teléfonos: +595 991 907 308 y +595 993 358 387. Instagram: @hashrate.space. Web: www.hashrate.space

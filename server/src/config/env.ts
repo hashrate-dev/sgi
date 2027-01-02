@@ -91,6 +91,12 @@ const EnvSchema = z
     DEV_SEED_USERS_JSON: z.string().optional(),
     /** Token personal de Calendly (Integrations → API & Webhooks) para agenda de reuniones en SGI. */
     CALENDLY_API_TOKEN: z.string().optional(),
+    /** Clave de Gemini (Google AI Studio). Solo servidor; nunca se envía al navegador. */
+    GEMINI_API_KEY: z.string().optional(),
+    /** Modelo Gemini. Por defecto gemini-3.8-flash (plan gratis). */
+    GEMINI_MODEL: z.string().optional(),
+    /** Solo fuera de producción: 1 responde sin llamar a Gemini. */
+    GEMINI_MOCK: z.string().optional(),
   })
   .superRefine((data, ctx) => {
     if (data.NODE_ENV !== "production") return;

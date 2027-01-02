@@ -70,6 +70,7 @@ export function actionableScreenRows(audience: SgiPermissionAudience): SgiPermis
 export function grantsIncludeScreen(grants: string[] | null | undefined, screenId: string): boolean {
   if (grants == null) return true;
   if (grants.includes(screenId)) return true;
+  if (screenId === "ga-agentes-hashrate") return false;
   const legacy = SCREEN_TO_LEGACY_MODULE[screenId];
   if (legacy && grants.includes(legacy)) return true;
   if (screenId === "ga-nuevos-leads" || screenId === "ga-leads-base" || screenId === "ga-hub") {
@@ -191,6 +192,7 @@ export function collectPathPrefixesFromScreenGrants(grants: readonly string[]): 
     grantsIncludeScreen(g, "ga-noticias") ||
     grantsIncludeScreen(g, "ga-mercados") ||
     grantsIncludeScreen(g, "ga-comunicacion") ||
+    grantsIncludeScreen(g, "ga-agentes-hashrate") ||
     grantsIncludeScreen(g, "ga-agentes-facturacion-hosting") ||
     grantsIncludeScreen(g, "ga-cobros-pendientes") ||
     grantsIncludeScreen(g, "ga-seguridad");

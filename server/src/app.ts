@@ -41,6 +41,7 @@ import { luxorRouter } from "./routes/luxor.js";
 import { monitorEquiposAsicHistorialRouter, nhSpeedLogCronHandler } from "./routes/monitorEquiposAsicHistorial.js";
 import { potencialesClientesRouter } from "./routes/potencialesClientes.js";
 import { reunionesRouter } from "./routes/reuniones.js";
+import { agentesHashrateRouter } from "./routes/agentesHashrate.js";
 import { requireAuth } from "./middleware/auth.js";
 import { notFound } from "./middleware/notFound.js";
 import { errorHandler } from "./middleware/errorHandler.js";
@@ -192,6 +193,7 @@ export function createApp() {
   app.use("/api", requireAuth, monitorEquiposAsicHistorialRouter);
   app.use("/api", requireAuth, potencialesClientesRouter);
   app.use("/api", reunionesRouter);
+  app.use("/api", agentesHashrateRouter);
 
   app.use(notFound);
   app.use(errorHandler);

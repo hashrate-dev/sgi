@@ -42,6 +42,7 @@ const GA_HUB_SECTION_SCREENS = [
   "ga-noticias",
   "ga-mercados",
   "ga-comunicacion",
+  "ga-agentes-hashrate",
   "ga-agentes-facturacion-hosting",
   "ga-seguridad",
 ] as const;
