@@ -57,7 +57,9 @@ function barGradientForIndex(
   index: number,
   opacity: number
 ) {
-  const pair = BAR_GRADIENT_PAIRS[index % BAR_GRADIENT_PAIRS.length]!;
+  // Chart.js also resolves `backgroundColor` at dataset level, where `dataIndex` is undefined
+  // (e.g. empty series in January before any expense is recorded).
+  const pair = BAR_GRADIENT_PAIRS[index % BAR_GRADIENT_PAIRS.length] ?? BAR_GRADIENT_PAIRS[0]!;
   const bottom = chartArea?.bottom ?? 300;
   const top = chartArea?.top ?? 0;
   const g = ctx.createLinearGradient(0, bottom, 0, top);
