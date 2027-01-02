@@ -63,7 +63,9 @@ function barGradientGreen(
   opacity: number
 ) {
   const pairs = GREEN_GRADIENT_BY_DATASET[datasetIndex] ?? GREEN_GRADIENT_HOSTING;
-  const pair = pairs[monthIndex % 12]!;
+  // Chart.js also resolves `backgroundColor` at dataset level, where `dataIndex` is undefined
+  // (e.g. empty series in January before any income is recorded).
+  const pair = pairs[monthIndex % 12] ?? pairs[0]!;
   const bottom = chartArea?.bottom ?? 300;
   const top = chartArea?.top ?? 0;
   const g = ctx2d.createLinearGradient(0, bottom, 0, top);
